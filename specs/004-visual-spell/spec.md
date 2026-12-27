@@ -59,3 +59,15 @@ sobre o modelo e o tempo, e um botão para continuar.
 - C2. Nenhum texto borrado no editor em escala 1x nem na web em tela de alta densidade.
 - C3. Os testes do núcleo e o teste de fumaça da web continuam passando; `scripts/conferir-specs.sh` passa.
 - C4. Regras, símbolos e avaliador não mudam (nenhum arquivo de `unity/Assets/Scripts/Core` alterado).
+
+## Câmera e arte 2.5D (acrescentado com a spec 005)
+
+- Visão isométrica com o celular em pé (9:16). Bloco de chão em losango 2:1; profundidade = i + j, quem está mais à
+  frente é desenhado por cima.
+- Chão das salas e corredores em pedra: topo `PainelClaro`, faces laterais `Painel` e `Fundo`, junta `Borda`.
+  Água em `AguaFunda` com reflexos `Onda1`. Luz das lanternas em `Lanterna` com halo suave.
+- Personagens 2.5D com volume: 2 a 3 tons por figura, contorno `Fundo` fino e sombra elíptica no chão (preto a 35%).
+  Animação básica por código (respirar parado, balanço ao andar, piscar em branco no acerto, encolher e sumir na derrota).
+- Placas de magia: cartão `Painel` com borda `BordaForte`, símbolo em `Magia` (contraste 9,8:1), lado mínimo 56 px a
+  732 px de altura; a próxima magia da fila fica em destaque e as seguintes em `Texto2`.
+- O traço do jogador fica por cima de tudo, em `Magia`, com brilho.
