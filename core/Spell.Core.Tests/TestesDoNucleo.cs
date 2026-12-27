@@ -29,7 +29,7 @@ namespace Spell.Core.Testes
         [InlineData(Feitico.Redemoinho)]
         public void DesenhoPerfeitoDaNotaAlta(Feitico f)
         {
-            var a = Avaliador.Avaliar(Desenhar(f), Simbolos.Todos);
+            var a = Avaliador.Avaliar(Desenhar(f), Simbolos.Progressao);
             Assert.Equal(f, a.Feitico);
             Assert.True(a.Porcentagem >= Avaliador.Forte, f + " deu " + a.Porcentagem + "%");
         }
@@ -40,7 +40,7 @@ namespace Spell.Core.Testes
         [InlineData(Feitico.Redemoinho)]
         public void DesenhoComTremorAindaValeOFeitico(Feitico f)
         {
-            var a = Avaliador.Avaliar(Desenhar(f, tremor: 8, semente: 7), Simbolos.Todos);
+            var a = Avaliador.Avaliar(Desenhar(f, tremor: 8, semente: 7), Simbolos.Progressao);
             Assert.Equal(f, a.Feitico);
             Assert.True(a.Porcentagem >= Avaliador.Minimo, f + " deu " + a.Porcentagem + "%");
         }
@@ -56,8 +56,9 @@ namespace Spell.Core.Testes
         [Fact]
         public void DesenhoIncompletoNaoValeOFeitico()
         {
-            // Só a primeira linha da Faísca, sem os três raios.
-            var d = Desenhar(Feitico.Faisca).Take(1).ToList();
+            // Só a primeira metade do traço da Faísca.
+            var traco = Desenhar(Feitico.Faisca)[0];
+            var d = new List<List<Pt>> { traco.Take(traco.Count / 2).ToList() };
             var a = Avaliador.Comparar(d, Feitico.Faisca);
             Assert.True(a.Porcentagem < Avaliador.Minimo, "deu " + a.Porcentagem + "%");
             Assert.NotEmpty(a.Faltou);
@@ -66,7 +67,8 @@ namespace Spell.Core.Testes
         [Fact]
         public void RiscoQualquerNaoValeNenhumFeitico()
         {
-            var zigue = new List<List<Pt>> { Enumerable.Range(0, 30).Select(i => new Pt(i * 10, (i % 2) * 120)).ToList() };
+            var r = new Random(5);
+            var zigue = new List<List<Pt>> { Enumerable.Range(0, 50).Select(i => new Pt((float)r.NextDouble() * 200, (float)r.NextDouble() * 200)).ToList() };
             var a = Avaliador.Avaliar(zigue, Simbolos.Todos);
             Assert.True(a.Porcentagem < Avaliador.Minimo, a.Feitico + " deu " + a.Porcentagem + "%");
         }

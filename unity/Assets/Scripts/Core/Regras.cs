@@ -7,7 +7,8 @@ namespace Spell.Core
         Nada, SemEfeito,
         AguaDesceu, LanternaMolhada, LanternaAcesa, OrdemErrada, PuzzleResolvido,
         ConchaVirou, ConchaFechou, BateuNaConcha, AcertouCriatura, CriaturaVencida,
-        EscudoErguido, AtaqueBloqueado, CristalDevolvido, HeroiFerido, HeroiVencido
+        EscudoErguido, AtaqueBloqueado, CristalDevolvido, HeroiFerido, HeroiVencido,
+        PonteCresceu, AlvoFeito
     }
 
     /// <summary>Puzzle: baixar a água com Redemoinho e acender as lanternas na ordem do mural.</summary>
