@@ -109,7 +109,9 @@ jobs:
     needs: nucleo
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
+    outputs:
+      gerou: ${{ steps.separar.outputs.gerou }}
     env:
       TEM_LICENCA: ${{ secrets.UNITY_LICENSE != '' }}
       TEM_CHAVE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
@@ -120,15 +122,13 @@ jobs:
           echo "::warning::Sem o segredo UNITY_LICENSE o APK não é gerado. Veja o README, seção 'Licença do Unity'."
           echo "### APK não gerado: falta a licença do Unity (segredo UNITY_LICENSE)" >> "$GITHUB_STEP_SUMMARY"
 
+      # Sem action de terceiros aqui: este job recebe os segredos do Unity e da chave.
       - name: Liberar espaço em disco
         if: env.TEM_LICENCA == 'true'
-        uses: jlumbroso/free-disk-space@v2
-        with:
-          android: true
-          dotnet: true
-          haskell: true
-          large-packages: false
-          tool-cache: false
+        run: |
+          df -h /
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost
+          df -h /
 
       - uses: actions/checkout@v6
         if: env.TEM_LICENCA == 'true'
@@ -145,7 +145,7 @@ jobs:
 
       - name: Gerar o APK
         if: env.TEM_LICENCA == 'true'
-        uses: game-ci/unity-builder@v4
+        uses: game-ci/unity-builder@4423ee75828dff56037d1d1cfdac6b68e3a6ba00 # v4.8.2
         env:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
@@ -167,12 +167,14 @@ jobs:
           androidKeyaliasPass: ${{ secrets.ANDROID_KEYALIAS_PASS }}
 
       - name: Separar o APK
+        id: separar
         if: env.TEM_LICENCA == 'true'
         run: |
           apk=$(find build -name '*.apk' | head -1)
           test -n "$apk" || { echo "::error::O Unity terminou sem gerar o APK."; exit 1; }
           mkdir -p saida && cp "$apk" saida/Spell.apk
           ls -lh saida
+          echo "gerou=true" >> "$GITHUB_OUTPUT"
           if [ "$TEM_CHAVE" != "true" ]; then echo "::warning::APK assinado com chave de depuração. Para atualizar sem desinstalar, guarde a chave do Android nos segredos."; fi
 
       - uses: actions/upload-artifact@v6
@@ -181,19 +183,24 @@ jobs:
           name: Spell-${{ env.VERSAO }}-apk
           path: saida/Spell.apk
 
-      - name: Publicar o APK (Release)
-        if: env.TEM_LICENCA == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-        uses: softprops/action-gh-release@v3
+  publicar-apk:
+    name: Publicar o APK (Releases)
+    needs: android
+    if: needs.android.outputs.gerou == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # Só este job pode escrever no repositório, e ele não recebe nenhum segredo do Unity nem da chave.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
         with:
-          tag_name: v${{ env.VERSAO }}
-          target_commitish: ${{ github.sha }}
-          name: Spell ${{ env.VERSAO }}
-          make_latest: true
-          files: saida/Spell.apk
-          body: |
-            APK gerado automaticamente a partir de ${{ github.sha }}.
-            Link fixo para a versão mais nova: https://github.com/${{ github.repository }}/releases/latest/download/Spell.apk
-
-      - name: Resumo
-        if: env.TEM_LICENCA == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-        run: echo "### APK publicado ($VERSAO)"$'\n'"https://github.com/${{ github.repository }}/releases/latest/download/Spell.apk" >> "$GITHUB_STEP_SUMMARY"
+          name: Spell-${{ env.VERSAO }}-apk
+      - name: Criar o Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh release create "v$VERSAO" Spell.apk --repo "$REPO" --target "$GITHUB_SHA" --latest \
+            --title "Spell $VERSAO" \
+            --notes "APK gerado automaticamente a partir de $GITHUB_SHA. Link fixo para a versão mais nova: https://github.com/$REPO/releases/latest/download/Spell.apk"
+          echo "### APK publicado ($VERSAO)"$'\n'"https://github.com/$REPO/releases/latest/download/Spell.apk" >> "$GITHUB_STEP_SUMMARY"

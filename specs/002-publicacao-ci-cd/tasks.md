@@ -10,3 +10,4 @@
 - [ ] T8 Conferir C1 e C2 na primeira execução completa
 - [x] T9 Publicação do Pages com espera de 20 min e uma nova tentativa (a execução 52060499801 esgotou os 10 min padrão)
 - [x] T10 Actions atualizadas para Node 24
+- [x] T11 Separar a publicação do APK em job próprio com escrita e fixar o unity-builder por SHA
