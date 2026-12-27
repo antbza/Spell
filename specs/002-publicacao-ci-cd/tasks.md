@@ -3,8 +3,10 @@
 - [x] T1 Fluxo do GitHub Actions com specs, testes, web e APK
 - [x] T2 Método de build do Unity para o CI (`GerarNoCI`)
 - [x] T3 Teste de fumaça da web
-- [ ] T4 Criar o repositório Spell (público) e enviar o código
-- [ ] T5 Ligar o GitHub Pages com origem "GitHub Actions"
+- [x] T4 Criar o repositório Spell (público) e enviar o código
+- [x] T5 Ligar o GitHub Pages com origem "GitHub Actions"
 - [ ] T6 Guardar a licença do Unity nos segredos (feito pela dona da conta)
 - [ ] T7 Gerar e guardar a chave de assinatura do Android
 - [ ] T8 Conferir C1 e C2 na primeira execução completa
+- [x] T9 Publicação do Pages com espera de 20 min e uma nova tentativa (a execução 52060499801 esgotou os 10 min padrão)
+- [x] T10 Actions atualizadas para Node 24
