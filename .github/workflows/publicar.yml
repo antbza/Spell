@@ -90,18 +90,18 @@ jobs:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url || steps.deploy2.outputs.page_url }}
     steps:
-      # O GitHub Pages às vezes demora para confirmar a publicação. Espera até 20 min
+      # O GitHub Pages às vezes demora para confirmar a publicação. Espera até 10 min (o máximo aceito)
       # e tenta de novo uma vez antes de dar erro.
       - id: deploy
         uses: actions/deploy-pages@v5
         continue-on-error: true
         with:
-          timeout: 1200000
+          timeout: 600000
       - id: deploy2
         if: steps.deploy.outcome == 'failure'
         uses: actions/deploy-pages@v5
         with:
-          timeout: 1200000
+          timeout: 600000
       - run: echo "### Web publicada ($VERSAO)"$'\n'"${{ steps.deploy.outputs.page_url || steps.deploy2.outputs.page_url }}" >> "$GITHUB_STEP_SUMMARY"
 
   android:
