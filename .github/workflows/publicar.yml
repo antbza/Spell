@@ -69,6 +69,25 @@ jobs:
       - name: E2E de estabilidade (a tela não muda sozinha, celular emulado)
         working-directory: web/testes
         run: node estabilidade.mjs ../../site
+      - name: E2E da travessia (16 magias por toque, salas, corredor, derrota)
+        working-directory: web/testes
+        run: node e2e.mjs ../../site
+      - name: Validação visual (telas contra as referências)
+        working-directory: web/testes
+        env:
+          SITE: ../../site
+        run: |
+          if [ -d referencias/linux ]; then
+            npx playwright test
+          else
+            echo "::warning::Sem referências visuais do Ubuntu. Rode o workflow 'Referências visuais' e guarde web/testes/referencias/linux."
+          fi
+      - uses: actions/upload-artifact@v6
+        if: failure()
+        with:
+          name: diferencas-visuais
+          path: web/testes/test-results
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v6
         with:
           name: fotos-da-web

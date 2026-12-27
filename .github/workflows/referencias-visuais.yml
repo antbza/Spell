@@ -1,0 +1,40 @@
+# Gera as referências da validação visual no Ubuntu (o mesmo sistema do CI) e as entrega como artefato.
+# Depois de conferir as imagens, guarde-as em web/testes/referencias/linux e envie para a main.
+name: Referências visuais
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  referencias:
+    name: Gerar referências (Ubuntu)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - name: Gerar o site
+        run: |
+          dotnet publish web/Spell.Web -c Release -o publicado
+          mkdir -p site
+          cp -r publicado/wwwroot/. site/
+          find site -name '*.br' -delete
+      - name: Fotografar as telas
+        working-directory: web/testes
+        env:
+          SITE: ../../site
+        run: |
+          npm ci || npm install
+          npx playwright test --update-snapshots
+      - uses: actions/upload-artifact@v6
+        with:
+          name: referencias-linux
+          path: web/testes/referencias/linux

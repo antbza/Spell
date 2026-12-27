@@ -2,6 +2,11 @@
   "name": "spell-web-testes",
   "private": true,
   "type": "module",
-  "scripts": { "fumaca": "node fumaca.mjs" },
-  "devDependencies": { "playwright-core": "1.57.0" }
+  "scripts": {
+    "fumaca": "node fumaca.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.57.0",
+    "playwright-core": "1.57.0"
+  }
 }

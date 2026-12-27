@@ -25,3 +25,16 @@ site/
 # Node
 node_modules/
 fotos/
+
+# Testes visuais: só as referências do Ubuntu (CI) ficam no repositório
+web/testes/referencias/win32/
+web/testes/referencias/darwin/
+web/testes/test-results/
+web/testes/playwright-report/
+
+# Unity: arquivos locais do editor
+unity/_Recovery/
+unity/Assets/_Recovery/
+unity/Assets/_Recovery.meta
+unity/*.log
+
