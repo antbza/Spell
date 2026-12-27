@@ -1,0 +1,27 @@
+# Unity
+unity/[Ll]ibrary/
+unity/[Tt]emp/
+unity/[Ll]ogs/
+unity/[Oo]bj/
+unity/[Bb]uild/
+unity/[Bb]uilds/
+unity/[Uu]ser[Ss]ettings/
+unity/MemoryCaptures/
+unity/*.csproj
+unity/*.sln
+unity/*.slnx
+unity/.vs/
+unity/.idea/
+*.keystore
+*.jks
+*.ulf
+
+# .NET
+bin/
+obj/
+publicado/
+site/
+
+# Node
+node_modules/
+fotos/

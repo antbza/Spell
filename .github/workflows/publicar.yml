@@ -1,0 +1,188 @@
+# Publica todas as versões do Spell a cada envio para a main.
+# Ordem: confere as specs (SDD) -> testa o núcleo -> gera a web e o APK em paralelo -> publica.
+# Em pull requests tudo é gerado e testado, mas nada é publicado.
+name: Publicar
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publicar-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Mesmo número nas duas versões, para saber se o celular está com a build mais nova.
+  VERSAO: 0.1.${{ github.run_number }}
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  specs:
+    name: Specs (SDD)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash scripts/conferir-specs.sh
+
+  nucleo:
+    name: Testes do núcleo
+    needs: specs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet test core/Spell.Core.Tests --logger "console;verbosity=normal"
+
+  web:
+    name: Versão web
+    needs: nucleo
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Compilar o núcleo para WebAssembly
+        run: dotnet publish web/Spell.Web -c Release -o publicado -p:Version=$VERSAO
+      - name: Preparar o site
+        run: |
+          mkdir -p site
+          cp -r publicado/wwwroot/. site/
+          find site -name '*.br' -delete
+          sed -i "s/__VERSAO__/$VERSAO/" site/sw.js
+          sed -i "s#__APK_URL__#https://github.com/${{ github.repository }}/releases/latest/download/Spell.apk#" site/apk/index.html
+          touch site/.nojekyll
+          du -sh site
+      - name: Teste de fumaça no Chrome com tela de celular
+        working-directory: web/testes
+        run: |
+          npm ci || npm install
+          node fumaca.mjs ../../site ../../fotos
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fotos-da-web
+          path: fotos
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  publicar-web:
+    name: Publicar a web (GitHub Pages)
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: web
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
+      - run: echo "### Web publicada ($VERSAO)"$'\n'"${{ steps.deploy.outputs.page_url }}" >> "$GITHUB_STEP_SUMMARY"
+
+  android:
+    name: APK Android (Unity)
+    needs: nucleo
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TEM_LICENCA: ${{ secrets.UNITY_LICENSE != '' }}
+      TEM_CHAVE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+    steps:
+      - name: Conferir a licença do Unity
+        if: env.TEM_LICENCA != 'true'
+        run: |
+          echo "::warning::Sem o segredo UNITY_LICENSE o APK não é gerado. Veja o README, seção 'Licença do Unity'."
+          echo "### APK não gerado: falta a licença do Unity (segredo UNITY_LICENSE)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Liberar espaço em disco
+        if: env.TEM_LICENCA == 'true'
+        uses: jlumbroso/free-disk-space@v1.3.1
+        with:
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: false
+          tool-cache: false
+
+      - uses: actions/checkout@v4
+        if: env.TEM_LICENCA == 'true'
+        with:
+          lfs: true
+
+      - name: Cache da pasta Library do Unity
+        if: env.TEM_LICENCA == 'true'
+        uses: actions/cache@v4
+        with:
+          path: unity/Library
+          key: Library-Android-${{ hashFiles('unity/Assets/**', 'unity/Packages/**', 'unity/ProjectSettings/**') }}
+          restore-keys: Library-Android-
+
+      - name: Gerar o APK
+        if: env.TEM_LICENCA == 'true'
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          projectPath: unity
+          targetPlatform: Android
+          buildName: Spell
+          buildMethod: Spell.Ferramentas.Preparar.GerarNoCI
+          manualExit: true
+          versioning: Custom
+          version: ${{ env.VERSAO }}
+          androidVersionCode: ${{ github.run_number }}
+          androidExportType: androidPackage
+          androidKeystoreName: spell.keystore
+          androidKeystoreBase64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          androidKeystorePass: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          androidKeyaliasName: ${{ secrets.ANDROID_KEYALIAS_NAME }}
+          androidKeyaliasPass: ${{ secrets.ANDROID_KEYALIAS_PASS }}
+
+      - name: Separar o APK
+        if: env.TEM_LICENCA == 'true'
+        run: |
+          apk=$(find build -name '*.apk' | head -1)
+          test -n "$apk" || { echo "::error::O Unity terminou sem gerar o APK."; exit 1; }
+          mkdir -p saida && cp "$apk" saida/Spell.apk
+          ls -lh saida
+          if [ "$TEM_CHAVE" != "true" ]; then echo "::warning::APK assinado com chave de depuração. Para atualizar sem desinstalar, guarde a chave do Android nos segredos."; fi
+
+      - uses: actions/upload-artifact@v4
+        if: env.TEM_LICENCA == 'true'
+        with:
+          name: Spell-${{ env.VERSAO }}-apk
+          path: saida/Spell.apk
+
+      - name: Publicar o APK (Release)
+        if: env.TEM_LICENCA == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.VERSAO }}
+          target_commitish: ${{ github.sha }}
+          name: Spell ${{ env.VERSAO }}
+          make_latest: true
+          files: saida/Spell.apk
+          body: |
+            APK gerado automaticamente a partir de ${{ github.sha }}.
+            Link fixo para a versão mais nova: https://github.com/${{ github.repository }}/releases/latest/download/Spell.apk
+
+      - name: Resumo
+        if: env.TEM_LICENCA == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: echo "### APK publicado ($VERSAO)"$'\n'"https://github.com/${{ github.repository }}/releases/latest/download/Spell.apk" >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,61 @@
+# Spell
+
+Jogo original para celular: cada feitiço é um símbolo completo desenhado na tela, avaliado por porcentagem de
+acerto e com tempo limite.
+
+- **Jogar no navegador do celular:** https://zoesieg.github.io/Spell/
+- **APK mais novo (Android):** https://github.com/zoesieg/Spell/releases/latest/download/Spell.apk
+
+Cada envio para a branch `main` testa o jogo e publica as duas versões, com o mesmo número de versão
+(veja a aba **Actions**).
+
+## Como o projeto está organizado
+
+| Pasta | O que tem |
+| --- | --- |
+| `.specify/memory/constitution.md` | Regras do projeto (SDD: spec antes do código) |
+| `specs/` | Specs de cada parte do jogo: `spec.md`, `plan.md`, `tasks.md` |
+| `unity/` | Projeto Unity 6000.3 LTS (o jogo completo, APK) |
+| `unity/Assets/Scripts/Core/` | Núcleo: símbolos, nota do desenho e regras. Usado pelo APK e pela web |
+| `core/` | Projeto .NET do núcleo e seus testes |
+| `web/` | Versão web leve (núcleo em WebAssembly + HTML Canvas) e teste de fumaça |
+| `.github/workflows/publicar.yml` | CI/CD: specs, testes, web no Pages, APK no Releases |
+
+## Abrir no Unity
+
+1. No Unity Hub, instale a versão **6000.3 LTS** com **Android Build Support**.
+2. Clone o repositório (por exemplo em `C:\Jogos\Spell`).
+3. No Hub, em **Projects > Add > Add project from disk**, escolha a pasta **`unity`** dentro do repositório.
+4. Aperte **Play** e desenhe com o mouse. O menu **Spell** gera o APK ou instala no celular conectado.
+
+## Licença do Unity (para o APK sair pela nuvem)
+
+1. No Unity Hub: **Preferences > Licenses > Add > Get a free personal license**.
+2. Isso cria `C:\ProgramData\Unity\Unity_lic.ulf`.
+3. No GitHub: **Settings > Secrets and variables > Actions > New repository secret**, crie:
+   - `UNITY_LICENSE`: o conteúdo inteiro do arquivo `.ulf`
+   - `UNITY_EMAIL` e `UNITY_PASSWORD`: os da sua conta Unity
+4. Em **Actions**, rode **Publicar** de novo (botão **Run workflow**).
+
+Sem esses segredos, a web continua sendo publicada; só o APK é pulado.
+
+## Chave de assinatura do Android
+
+Os segredos `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASS`, `ANDROID_KEYALIAS_NAME` e `ANDROID_KEYALIAS_PASS`
+guardam a chave fixa do jogo. Com ela, cada APK novo instala por cima do anterior. Guarde uma cópia da chave
+fora do GitHub: sem ela, não dá para atualizar o jogo publicado.
+
+## Rodar a web no computador
+
+```bash
+dotnet publish web/Spell.Web -c Release -o publicado
+npx http-server publicado/wwwroot   # ou qualquer servidor de arquivos
+```
+
+## Testes
+
+```bash
+bash scripts/conferir-specs.sh        # estrutura do SDD
+dotnet test core/Spell.Core.Tests     # regras e nota do desenho
+cd web/testes && npm install && node fumaca.mjs ../../publicado/wwwroot
+```
