@@ -8,7 +8,7 @@ import path from 'node:path';
 const raiz = path.resolve(process.argv[2] || 'site');
 const fotos = process.argv[3] ? path.resolve(process.argv[3]) : null;
 const tipos = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.wasm': 'application/wasm',
-  '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.dat': 'application/octet-stream' };
+  '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.dat': 'application/octet-stream', '.ttf': 'font/ttf' };
 const servidor = http.createServer((req, res) => {
   let p = path.join(raiz, decodeURIComponent(new URL(req.url, 'http://x').pathname));
   if (!p.startsWith(raiz)) { res.writeHead(403).end(); return; }
@@ -19,7 +19,8 @@ const servidor = http.createServer((req, res) => {
 }).listen(0);
 const url = `http://127.0.0.1:${servidor.address().port}/`;
 
-const chrome = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium'].find(fs.existsSync);
+const chrome = [process.env.CHROME, '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium',
+  'C:/Program Files/Google/Chrome/Application/chrome.exe'].filter(Boolean).find(fs.existsSync);
 const navegador = await chromium.launch({ executablePath: chrome });
 const pagina = await navegador.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
 const erros = [];
@@ -36,13 +37,13 @@ try {
   conferir(true, 'o jogo abriu, versão ' + versao);
   if (fotos) { fs.mkdirSync(fotos, { recursive: true }); await pagina.screenshot({ path: path.join(fotos, '1-titulo.png') }); }
 
-  // "Jogar" fica em (0, -1.6) no mundo do jogo.
-  await pagina.evaluate(() => window.spell.tocar({ x: 0, y: -1.6 }));
-  conferir((await pagina.evaluate(() => window.spell.estado().tela)) === 'treino', 'o botão Jogar abre o treino');
+  // As posições dos botões e da guia vêm do próprio jogo (window.spell.layout).
+  await pagina.evaluate(() => window.spell.tocar(window.spell.layout.jogar));
+  conferir((await pagina.evaluate(() => window.spell.estado().tela)) === 'treino', 'o botão Começar a travessia abre o treino');
 
   // Desenha a Faísca sobre o pontilhado, linha por linha, como um dedo faria.
   await pagina.evaluate(() => {
-    const s = window.spell, f = s.dados.feiticos[0], cy = (-1.3 + -7.2) / 2 - 0.25, t = 4.8;
+    const s = window.spell, f = s.dados.feiticos[0], cy = s.layout.centroGuia.y, t = s.layout.tamanhoGuia;
     for (const l of f.linhas) {
       const pts = [];
       for (let i = 0; i < l.length; i += 2) pts.push({ x: l[i] * t, y: cy + l[i + 1] * t });
@@ -53,9 +54,10 @@ try {
     }
   });
   if (fotos) await pagina.screenshot({ path: path.join(fotos, '2-desenho.png') });
-  await pagina.evaluate(() => window.spell.tocar({ x: 2.2, y: -8.1 })); // Lançar
+  await pagina.evaluate(() => window.spell.tocar(window.spell.layout.lancar));
   const recado = await pagina.evaluate(() => window.spell.estado().recado);
   conferir(/aprendeu Faísca/.test(recado), 'a Faísca desenhada valeu: "' + recado + '"');
+  conferir((await pagina.evaluate(() => window.spell.estado().tela)) === 'resultado', 'a tela de resultado abriu');
   if (fotos) await pagina.screenshot({ path: path.join(fotos, '3-acertou.png') });
   conferir(erros.length === 0, 'sem erros no console' + (erros.length ? ': ' + erros.join(' | ') : ''));
 } catch (e) {

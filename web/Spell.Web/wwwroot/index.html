@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-<meta name="theme-color" content="#101B2D">
+<meta name="theme-color" content="#0B1620">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -13,9 +13,22 @@
 <link rel="apple-touch-icon" href="icone-192.png">
 <link rel="modulepreload" href="_framework/dotnet.js">
 <style>
-  html, body { margin: 0; height: 100%; background: #101B2D; overflow: hidden; overscroll-behavior: none; }
+  /* Cores do visual do Spell: os mesmos nomes e valores de unity/Assets/Scripts/Jogo/Tema.cs. */
+  :root {
+    --Fundo: #0B1620; --Painel: #11273A; --PainelClaro: #163248; --Borda: #2B5266; --BordaForte: #3C6A7E;
+    --Area: #0F2130; --AreaBorda: #1E4258; --Magia: #6FE3D6; --Lanterna: #F2B35B; --Coral: #E5735C; --Folego: #9DB8FF;
+    --Texto: #EAF2F0; --Texto2: #B9CFCC; --Rotulo: #8FB3B0; --TextoEscuro: #1A1206;
+    --Onda1: #11273A; --Onda2: #163248; --Onda3: #1B3D56;
+    --Casco: #3F7A68; --CascoEscuro: #2F5E52; --CascoSulco: #24493F; --AguaFunda: #2F6F86;
+  }
+  @font-face { font-family: "Fraunces"; font-weight: 800; font-display: swap; src: url(fontes/Fraunces-ExtraBold.ttf) format("truetype"); }
+  @font-face { font-family: "Fraunces"; font-weight: 600; font-display: swap; src: url(fontes/Fraunces-SemiBold.ttf) format("truetype"); }
+  @font-face { font-family: "Nunito Sans"; font-weight: 400; font-display: swap; src: url(fontes/NunitoSans-Regular.ttf) format("truetype"); }
+  @font-face { font-family: "Nunito Sans"; font-weight: 600; font-display: swap; src: url(fontes/NunitoSans-SemiBold.ttf) format("truetype"); }
+  @font-face { font-family: "Nunito Sans"; font-weight: 800; font-display: swap; src: url(fontes/NunitoSans-ExtraBold.ttf) format("truetype"); }
+  html, body { margin: 0; height: 100%; background: var(--Fundo); overflow: hidden; overscroll-behavior: none; }
   canvas { display: block; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-  #aviso { position: fixed; inset: 0; display: grid; place-items: center; color: #9FB4C8; font: 600 18px system-ui, sans-serif; text-align: center; padding: 24px; }
+  #aviso { position: fixed; inset: 0; display: grid; place-items: center; color: var(--Texto2); font: 600 18px "Nunito Sans", system-ui, sans-serif; text-align: center; padding: 24px; }
 </style>
 </head>
 <body>

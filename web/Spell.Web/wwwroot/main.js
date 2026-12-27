@@ -6,6 +6,8 @@ const aviso = document.getElementById('aviso');
 try {
   const { getAssemblyExports, getConfig } = await dotnet.withApplicationArguments().create();
   const ponte = (await getAssemblyExports(getConfig().mainAssemblyName)).Ponte;
+  // Espera as fontes do visual (sem travar se alguma faltar).
+  await Promise.allSettled(['800 20px Fraunces', '600 20px Fraunces', '400 20px "Nunito Sans"', '600 20px "Nunito Sans"', '800 20px "Nunito Sans"'].map(f => document.fonts.load(f)));
   aviso.remove();
   window.spell = iniciar(ponte, document.getElementById('tela'));
 } catch (e) {
