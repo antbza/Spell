@@ -3,8 +3,8 @@
 Jogo original para celular: cada feitiço é um símbolo completo desenhado na tela, avaliado por porcentagem de
 acerto e com tempo limite.
 
-- **Jogar no navegador do celular:** https://zoesieg.github.io/Spell/
-- **APK mais novo (Android):** https://github.com/zoesieg/Spell/releases/latest/download/Spell.apk
+- **Jogar no navegador do celular:** https://antbza.github.io/Spell/
+- **APK mais novo (Android):** https://github.com/antbza/Spell/releases/latest/download/Spell.apk
 
 Cada envio para a branch `main` testa o jogo e publica as duas versões, com o mesmo número de versão
 (veja a aba **Actions**).
