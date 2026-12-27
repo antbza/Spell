@@ -58,6 +58,9 @@ namespace Spell.Jogo
                 cam = g.AddComponent<Camera>();
                 g.AddComponent<AudioListener>();
             }
+            // Antialiasing 4x: linhas dos símbolos e bordas dos círculos sem serrilhado.
+            QualitySettings.antiAliasing = 4;
+            cam.allowMSAA = true;
             cam.orthographic = true;
             cam.transform.position = new Vector3(0, 0, -10);
             cam.clearFlags = CameraClearFlags.SolidColor;

@@ -27,7 +27,12 @@ namespace Spell.Jogo
 
         static Sprite Criar(int n, bool redondo)
         {
-            var t = new Texture2D(n, n, TextureFormat.RGBA32, false);
+            // O quadrado é cor chapada: Point evita bordas borradas ao esticar uma textura pequena.
+            // O círculo usa mipmaps para continuar liso tanto grande quanto nos pontinhos pequenos.
+            var t = new Texture2D(n, n, TextureFormat.RGBA32, redondo);
+            t.wrapMode = TextureWrapMode.Clamp;
+            t.filterMode = redondo ? FilterMode.Trilinear : FilterMode.Point;
+            t.anisoLevel = 0;
             var px = new Color[n * n];
             float r = n / 2f;
             for (int y = 0; y < n; y++)
@@ -38,7 +43,7 @@ namespace Spell.Jogo
                     px[y * n + x] = new Color(1f, 1f, 1f, a);
                 }
             t.SetPixels(px);
-            t.Apply();
+            t.Apply(redondo, true);
             return Sprite.Create(t, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), n);
         }
 
@@ -68,7 +73,7 @@ namespace Spell.Jogo
 
         public static SpriteRenderer Bola(Transform pai, float x, float y, float d, Color c, int ordem)
         {
-            if (circulo == null) circulo = Criar(128, true);
+            if (circulo == null) circulo = Criar(512, true);
             return Forma(pai, circulo, x, y, d, d, c, ordem);
         }
 
@@ -105,8 +110,10 @@ namespace Spell.Jogo
             g.transform.localPosition = new Vector3(x, y, 0);
             var t = g.AddComponent<TextMesh>();
             t.font = fonte;
-            t.fontSize = 64;
-            t.characterSize = altura * 10f / 64f;
+            // Fonte rasterizada grande e characterSize menor: mesmo tamanho na tela, letras nítidas.
+            const int tamanhoFonte = 160;
+            t.fontSize = tamanhoFonte;
+            t.characterSize = altura * 10f / tamanhoFonte;
             t.anchor = TextAnchor.MiddleCenter;
             t.alignment = TextAlignment.Center;
             t.color = c;
