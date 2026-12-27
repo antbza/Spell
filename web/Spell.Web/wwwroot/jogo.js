@@ -60,7 +60,9 @@ export function iniciar(ponte, canvas) {
     escala = Math.min(canvas.height / 20, canvas.width / 9);
     cx = canvas.width / 2; cy = canvas.height / 2;
   }
-  addEventListener('resize', ajustar);
+  // Redesenha logo depois de mudar o tamanho: trocar canvas.width apaga a tela e piscava até o próximo quadro.
+  addEventListener('resize', () => { ajustar(); if (pronto) desenhar(); });
+  let pronto = false;
   ajustar();
 
   const X = x => cx + x * escala, Y = y => cy - y * escala;
@@ -173,11 +175,13 @@ export function iniciar(ponte, canvas) {
   let area = null; // área de desenho da tela atual
   let estatisticas = novasEstatisticas();
   const layout = { jogar: { x: 0, y: -3.0 }, lancar: { x: AREA.lancarX, y: AREA.botoesY }, limpar: { x: AREA.limparX, y: AREA.botoesY },
-    centroGuia: { x: 0, y: AREA.guiaY }, tamanhoGuia: AREA.tamanhoGuia, continuar: { x: 0, y: -6.9 } };
+    centroGuia: { x: 0, y: AREA.guiaY }, tamanhoGuia: AREA.tamanhoGuia, continuar: { x: 0, y: -6.9 }, treinar: { x: 0, y: -4.55 } };
+  const historico = []; // cada troca de tela, para os testes acharem pulos sozinhos
 
   function novasEstatisticas() { return F.map(() => ({ total: 0, bons: 0, trocados: 0, soma: 0, tempo: 0 })); }
 
   function trocar(t, recadoY = -0.55) {
+    historico.push({ tela: t, ms: Math.round(performance.now()) });
     tela = t; botoes = []; depois = null; espera = 0; tremor = 0; relogio = 0; area = null; mostrarModelos = false;
     recado = { s: '', cor: T.Texto, t: 0, y: recadoY };
   }
@@ -236,7 +240,19 @@ export function iniciar(ponte, canvas) {
   const soltar = e => { if (e.pointerId === ponteiro) { ponteiro = null; if (area) area.riscando = false; } };
   canvas.addEventListener('pointerup', soltar);
   canvas.addEventListener('pointercancel', soltar);
-  addEventListener('keydown', e => { if (e.key === 'Escape' && tela !== 'titulo') titulo(); });
+  // Esc (e o Voltar do Android) não leva direto ao título: ao sair da tela cheia o navegador também manda Esc,
+  // e um gesto de voltar na borda do celular jogava o jogador para o início sem querer. Agora é preciso
+  // apertar duas vezes, e o Esc que vem junto com a saída da tela cheia é ignorado.
+  let ultimaTelaCheia = -1e9, ultimoEsc = -1e9;
+  document.addEventListener('fullscreenchange', () => { ultimaTelaCheia = performance.now(); });
+  addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || tela === 'titulo' || e.repeat) return;
+    const agora = performance.now();
+    if (agora - ultimaTelaCheia < 1000 || document.fullscreenElement) return;
+    if (agora - ultimoEsc < 1500) { titulo(); return; }
+    ultimoEsc = agora;
+    dizer('Aperte Voltar de novo para ir ao início.', T.Texto2, 1.5);
+  });
 
   function tocar(p) {
     for (const b of botoes) if (Math.abs(p.x - b.x) <= b.w / 2 && Math.abs(p.y - b.y) <= b.h / 2) { b.acao(); return; }
@@ -600,11 +616,13 @@ export function iniciar(ponte, canvas) {
   }
 
   titulo();
+  pronto = true;
   requestAnimationFrame(quadro);
 
   // Para testes automáticos e depuração no console.
   const irPara = { titulo, treino: () => treino(0), teste: () => teste(1), puzzle: iniciarPuzzle,
     combate: () => lutar(CASCUDO, dados.coracoesMax - 1), fim: () => fim('Você atravessou a sala!', T.Lanterna) };
-  return { dados, versao, layout, tema: T, irPara: nome => irPara[nome](), estado: () => ({ tela, recado: recado.s, puzzle, combate }), tocar, continuar,
+  return { dados, versao, layout, tema: T, irPara: nome => irPara[nome](), historico: () => historico.slice(),
+    paraTela: p => ({ x: X(p.x) / dpr, y: Y(p.y) / dpr }), estado: () => ({ tela, recado: recado.s, puzzle, combate }), tocar, continuar,
     soltar: () => { if (area) area.riscando = false; }, paraMundo };
 }

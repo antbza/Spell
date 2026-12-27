@@ -66,6 +66,9 @@ jobs:
         run: |
           npm ci || npm install
           node fumaca.mjs ../../site ../../fotos
+      - name: E2E de estabilidade (a tela não muda sozinha, celular emulado)
+        working-directory: web/testes
+        run: node estabilidade.mjs ../../site
       - uses: actions/upload-artifact@v6
         with:
           name: fotos-da-web

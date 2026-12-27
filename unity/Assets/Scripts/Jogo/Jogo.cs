@@ -28,7 +28,7 @@ namespace Spell.Jogo
         float recadoTempo, espera, relogio;
         Action depois;
         readonly List<KeyValuePair<Botao, Action>> botoes = new List<KeyValuePair<Botao, Action>>();
-        float multiplicadorTempo = 1f;
+        float multiplicadorTempo = 1f, ultimoVoltar = -10f;
 
         // Treino e teste
         int passo;
@@ -125,7 +125,14 @@ namespace Spell.Jogo
             relogio += dt;
             if (recadoTempo > 0 && (recadoTempo -= dt) <= 0) recado.text = "";
 
-            if (Input.GetKeyDown(KeyCode.Escape) && tela != Tela.Titulo) { Titulo(); return; }
+            // Voltar do Android (Esc): o gesto na borda da tela disparava sem querer e levava ao título.
+            // Agora é preciso apertar duas vezes em até 1,5 s.
+            if (Input.GetKeyDown(KeyCode.Escape) && tela != Tela.Titulo)
+            {
+                if (Time.unscaledTime - ultimoVoltar < 1.5f) { Titulo(); return; }
+                ultimoVoltar = Time.unscaledTime;
+                Recado("Aperte Voltar de novo para ir ao início.", Tema.Texto2, 1.5f);
+            }
 
             var t = LerToque();
             if (t.Comecou)
