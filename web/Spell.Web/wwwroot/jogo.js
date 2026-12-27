@@ -36,11 +36,20 @@ AREA.centroY = (AREA.topo + AREA.base) / 2;
 AREA.guiaY = AREA.centroY - 0.25;
 const CAMERA_LENTA = 0.25;
 const DESENHOS_POR_FEITICO_NO_TESTE = 5;
-const USOS = ['Ataca e acende lanternas.', 'Bloqueia um ataque.', 'Puxa, gira e baixa a água.'];
 
 export function iniciar(ponte, canvas) {
   const dados = JSON.parse(ponte.Dados());
-  const F = dados.feiticos; // [{id, nome, tempo, custo, linhas}]
+  // As magias vêm na ordem da progressão; F é indexado pelo id (o número do enum Feitico do núcleo).
+  const F = []; for (const f of dados.feiticos) F[f.id] = f;
+  const ID = {}; for (const f of dados.feiticos) ID[f.nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '')] = f.id;
+  const TREINO = dados.treino;
+  const MONSTROS = {}; for (const m of dados.monstros) MONSTROS[m.id] = m;
+  const USOS = { Corte: 'Um traço reto, deitado.', Lanca: 'Um traço reto, em pé.', Asa: 'Desce e sobe, como um V.', Arco: 'Meia-lua, por cima.',
+    Faisca: 'Acende lanternas.', Raio: 'Zigue-zague de quatro pernas.', Raiz: 'Cresce raízes e prende os monstros.', Onda: 'Um S em pé.',
+    Gancho: 'Sobe, desce na diagonal e sobe.', Laco: 'Um laço no meio do traço.', Clarao: 'Revela o caminho no escuro.',
+    Casco: 'Protege uma lanterna.', Eco: 'Atordoa todos por um instante.', Estrela: 'Tira uma magia de todos.',
+    Redemoinho: 'Empurra todos para trás.', No: 'Desfaz a sequência de um chefe.' };
+  const uso = id => { const n = F[id].nome.normalize('NFD').replace(/[\u0300-\u036f]/g, ''); return 'Nível ' + F[id].nivel + ' · ' + (USOS[n] || ''); };
   const CASCUDO = 0, CUSPE_SAL = 1;
   const versao = ponte.Versao();
   const faixa = p => p >= dados.forte ? T.Lanterna : p >= dados.minimo ? T.Magia : T.Coral;
@@ -171,42 +180,53 @@ export function iniciar(ponte, canvas) {
   let tela = 'titulo', botoes = [], recado = { s: '', cor: T.Texto, t: 0, y: -0.55 };
   let depois = null, espera = 0, relogio = 0, tremor = 0, multiplicadorTempo = 1;
   let passo = 0, lanterna = 0, aguaVisivel = 3.6, combate = null, puzzle = null, resultado = null;
-  let mostrarModelos = false, resumoFinal = { titulo: '', cor: T.Lanterna }, criaturaPerdida = CASCUDO;
-  let area = null; // área de desenho da tela atual
+  let mostrarModelos = false, resumoFinal = { titulo: '', cor: T.Lanterna, deNovo: null }, criaturaPerdida = CASCUDO;
+  let area = null; // área de desenho da tela atual (treino e teste)
+  let livre = null; // desenho na tela inteira, num traço só (spec 005)
+  let sala = null, corredor = null, etapa = null, aceleracao = 1, efeitos = [], rastros = [], sumindo = [];
+  let listaTreino = TREINO, aoFimDoTreino = null, conquista = null, emTravessia = false;
   let estatisticas = novasEstatisticas();
   const layout = { jogar: { x: 0, y: -3.0 }, lancar: { x: AREA.lancarX, y: AREA.botoesY }, limpar: { x: AREA.limparX, y: AREA.botoesY },
-    centroGuia: { x: 0, y: AREA.guiaY }, tamanhoGuia: AREA.tamanhoGuia, continuar: { x: 0, y: -6.9 }, treinar: { x: 0, y: -4.55 } };
+    centroGuia: { x: 0, y: AREA.guiaY }, tamanhoGuia: AREA.tamanhoGuia, continuar: { x: 0, y: -6.9 }, treinar: { x: 0, y: -4.55 },
+    diario: { x: 0, y: -7.45 } };
   const historico = []; // cada troca de tela, para os testes acharem pulos sozinhos
 
   function novasEstatisticas() { return F.map(() => ({ total: 0, bons: 0, trocados: 0, soma: 0, tempo: 0 })); }
 
   function trocar(t, recadoY = -0.55) {
     historico.push({ tela: t, ms: Math.round(performance.now()) });
-    tela = t; botoes = []; depois = null; espera = 0; tremor = 0; relogio = 0; area = null; mostrarModelos = false;
+    tela = t; botoes = []; livre = null; depois = null; espera = 0; tremor = 0; relogio = 0; area = null; mostrarModelos = false;
+    rastros = []; sumindo = []; efeitos = [];
     recado = { s: '', cor: T.Texto, t: 0, y: recadoY };
   }
   function botao(s, y, estilo, acao, x = 0, w = M.largura, h = M.alturaBotao) { botoes.push({ s, x, y, w, h, estilo, acao }); }
   const voltar = () => botao('‹', 9, 'icone', titulo, -3.63, M.ladoIcone, M.ladoIcone);
   function dizer(s, cor, t = 2.5) { recado.s = s; recado.cor = cor; recado.t = t; }
-  function esperar(seg, acao) { espera = seg; depois = acao; if (area) area.ativa = false; }
+  function esperar(seg, acao) { espera = seg; depois = acao; if (area) area.ativa = false; if (livre) { livre.ativa = false; livre.riscando = false; } }
 
-  // ---------- Área de desenho ----------
+  // ---------- Área de desenho (treino e teste) ----------
 
   function novaArea(dica, limite = () => 0) {
     area = { linhas: [], tempo: 0, limite: 0, conta: 0, nota: null, guia: null, faltou: null, faltouT: 0, ativa: true, riscando: false, limiteDe: limite, dica };
   }
   const dentro = p => Math.abs(p.x) <= AREA.x && p.y <= AREA.topo && p.y >= AREA.base;
 
-  function avaliar(linhas) {
+  function xyDe(linhas) {
     const xy = [], tam = [];
     for (const l of linhas) { if (!l.length) continue; tam.push(l.length); for (const p of l) xy.push(p.x, p.y); }
-    return JSON.parse(ponte.Avaliar(xy, tam));
+    return [xy, tam];
+  }
+  // No treino valem as quatro do início e a magia que está sendo treinada (uma conquista nova, por exemplo).
+  function avaliar(linhas) {
+    const [xy, tam] = xyDe(linhas);
+    if (!tam.length) return { feitico: TREINO[0], porcentagem: 0, faltou: [] };
+    return JSON.parse(ponte.AvaliarEntre(xy, tam, [...new Set([...TREINO, ...listaTreino])]));
   }
 
   function conferir() {
     const a = avaliar(area.linhas);
     const reconheceu = a.porcentagem >= 35;
-    const maior = Math.max(...F.map(f => area.limiteDe(f.id)));
+    const maior = Math.max(...TREINO.map(id => area.limiteDe(id)));
     area.limite = reconheceu ? area.limiteDe(a.feitico) : maior;
     area.nota = reconheceu ? a : null;
   }
@@ -218,6 +238,51 @@ export function iniciar(ponte, canvas) {
     area.linhas = []; area.tempo = 0; area.limite = 0; area.nota = null; area.riscando = false;
     if (!l.valeu && a.faltou.length) { area.faltou = a.faltou; area.faltouT = 1.5; }
     lancou(l);
+  }
+
+  // ---------- Desenho na tela inteira, num traço contínuo (spec 005, R1) ----------
+
+  // permitidas(): ids que valem agora; aoSoltar(linha, nota): o que o traço faz ao levantar o dedo.
+  function novoLivre(permitidas, aoSoltar) { livre = { linha: [], riscando: false, ativa: true, nota: null, conta: 0, tempo: 0, permitidas, aoSoltar }; }
+  function comecarLivre(p) { livre.linha = [p]; livre.riscando = true; livre.nota = null; livre.conta = 0; livre.tempo = 0; }
+  function continuarLivre(p) {
+    p.x = Math.max(-4.5, Math.min(4.5, p.x)); p.y = Math.max(-10, Math.min(10, p.y));
+    const u = livre.linha[livre.linha.length - 1];
+    if (u && (u.x - p.x) ** 2 + (u.y - p.y) ** 2 < 0.0036) return;
+    livre.linha.push(p);
+  }
+  function notaLivre(linha) {
+    const ids = livre.permitidas();
+    if (!ids.length || linha.length < 2) return null;
+    const [xy, tam] = xyDe([linha]);
+    return JSON.parse(ponte.AvaliarEntre(xy, tam, ids));
+  }
+  function soltarLivre() {
+    livre.riscando = false;
+    const linha = livre.linha; livre.linha = [];
+    if (linha.length < 3) return;
+    const n = notaLivre(linha);
+    livre.nota = n;
+    const valeu = n && n.porcentagem >= dados.minimo;
+    rastros.push({ linha, t: 0.6, cor: valeu ? (n.porcentagem >= dados.forte ? T.Lanterna : T.Magia) : T.Coral });
+    livre.aoSoltar(linha, n, livre.tempo);
+  }
+  function passarLivre(dt) {
+    rastros = rastros.filter(r => (r.t -= dt) > 0);
+    if (!livre || !livre.riscando) return;
+    livre.tempo += dt;
+    if ((livre.conta -= dt) <= 0 && livre.linha.length > 3) { livre.nota = notaLivre(livre.linha); livre.conta = 0.15; }
+  }
+  function desenharLivre() {
+    for (const r of rastros) tinta(r.linha, alfa(r.cor, Math.min(1, r.t * 2)), 0.16);
+    if (!livre || !livre.linha.length) return;
+    tinta(livre.linha, T.Magia, 0.16);
+    const n = livre.nota, u = livre.linha[livre.linha.length - 1];
+    if (n && n.porcentagem >= 35) {
+      const y = Math.min(9.2, u.y + 1.1), x = Math.max(-3.2, Math.min(3.2, u.x));
+      cartao(x, y, 2.6, 0.95, 0.3, alfa(T.Fundo, 0.85), T.Borda);
+      texto(F[n.feitico].nome + ' ' + n.porcentagem + '%', x, y, 0.38, faixa(n.porcentagem), 'n800');
+    }
   }
 
   // ---------- Entrada (Pointer Events) ----------
@@ -232,12 +297,15 @@ export function iniciar(ponte, canvas) {
     tocar(paraMundo(e.clientX, e.clientY));
   });
   canvas.addEventListener('pointermove', e => {
-    if (e.pointerId !== ponteiro || !area || !area.riscando) return;
+    if (e.pointerId !== ponteiro) return;
+    const riscandoLivre = livre && livre.riscando;
+    if (!riscandoLivre && !(area && area.riscando)) return;
     // Os eventos agrupados dão todos os pontos entre dois quadros: traço mais fiel ao dedo.
     const lista = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
-    for (const ev of (lista.length ? lista : [e])) continuar(paraMundo(ev.clientX, ev.clientY));
+    for (const ev of (lista.length ? lista : [e])) (riscandoLivre ? continuarLivre : continuar)(paraMundo(ev.clientX, ev.clientY));
   });
-  const soltar = e => { if (e.pointerId === ponteiro) { ponteiro = null; if (area) area.riscando = false; } };
+  const soltar = e => { if (e.pointerId === ponteiro) { ponteiro = null; soltarDedo(); } };
+  function soltarDedo() { if (area) area.riscando = false; if (livre && livre.riscando) soltarLivre(); }
   canvas.addEventListener('pointerup', soltar);
   canvas.addEventListener('pointercancel', soltar);
   // Esc (e o Voltar do Android) não leva direto ao título: ao sair da tela cheia o navegador também manda Esc,
@@ -256,6 +324,7 @@ export function iniciar(ponte, canvas) {
 
   function tocar(p) {
     for (const b of botoes) if (Math.abs(p.x - b.x) <= b.w / 2 && Math.abs(p.y - b.y) <= b.h / 2) { b.acao(); return; }
+    if (livre && livre.ativa && !depois) { comecarLivre(p); return; }
     if (area && area.ativa) {
       if (dentroBotao(p, AREA.lancarX)) { if (area.linhas.length) concluir(false); return; }
       if (dentroBotao(p, AREA.limparX)) { if (area.linhas.length) { area.linhas = [[]]; area.riscando = false; } return; }
@@ -294,18 +363,22 @@ export function iniciar(ponte, canvas) {
 
   function titulo() {
     trocar('titulo', -1.6);
+    emTravessia = false;
     estatisticas = novasEstatisticas();
-    botao('Começar a travessia', -3.0, 'principal', () => treino(0));
+    botao('Começar a travessia', -3.0, 'principal', () => treinar(TREINO, iniciarTravessia));
     botao('Treinar símbolos', -4.55, 'secundario', () => teste(0), 0, M.largura, 1.23);
-    botao('Pular o treino', -6.0, 'secundario', iniciarPuzzle, -2.1, 4.1, 1.1);
+    botao('Pular o treino', -6.0, 'secundario', iniciarTravessia, -2.1, 4.1, 1.1);
     botao(multiplicadorTempo > 1.4 ? 'Tempo: longo' : 'Tempo: normal', -6.0, 'secundario', () => {
       multiplicadorTempo = multiplicadorTempo > 1.4 ? 1 : 1.5; titulo();
     }, 2.1, 4.1, 1.1);
-    botao('Baixar o APK', -7.45, 'fantasma', () => location.href = 'apk/', 0, 4.2, 0.9);
+    botao('Diário de magias', -7.45, 'fantasma', diario, -2.1, 4.1, 0.9);
+    botao('Baixar o APK', -7.45, 'fantasma', () => location.href = 'apk/', 2.1, 4.1, 0.9);
   }
 
+  // Treina uma lista de magias, uma por vez, e depois chama "fim".
+  function treinar(lista, fim) { listaTreino = lista; aoFimDoTreino = fim; treino(0); }
   function treino(i) {
-    trocar('treino'); passo = i; novaArea('Cubra o pontilhado, sem pressa.'); area.guia = i;
+    trocar('treino'); passo = i; novaArea('Cubra o pontilhado, sem pressa.'); area.guia = listaTreino[i];
     voltar();
   }
 
@@ -314,16 +387,16 @@ export function iniciar(ponte, canvas) {
     trocar('resultado', 4.45);
     resultado = { f, l };
     dizer('Você aprendeu ' + F[f].nome + '.', T.Texto2, 1e9);
-    botao('Continuar', -6.9, 'principal', () => i + 1 < 3 ? treino(i + 1) : iniciarPuzzle());
+    botao('Continuar', -6.9, 'principal', () => i + 1 < listaTreino.length ? treino(i + 1) : (aoFimDoTreino || titulo)());
     botao('Voltar ao início', -8.4, 'fantasma', titulo, 0, M.largura, 1.1);
   }
 
   function teste(i) {
     passo = i;
-    const total = 3 * DESENHOS_POR_FEITICO_NO_TESTE;
+    const total = TREINO.length * DESENHOS_POR_FEITICO_NO_TESTE;
     if (i >= total) { fim('Resultado do teste', T.Lanterna); return; }
     trocar('teste');
-    const f = i % 3;
+    const f = TREINO[i % TREINO.length];
     novaArea('O relógio começa no primeiro toque.', () => F[f].tempo * multiplicadorTempo);
     voltar();
   }
@@ -333,7 +406,6 @@ export function iniciar(ponte, canvas) {
     ponte.NovoPuzzle(); puzzle = JSON.parse(ponte.EstadoDoPuzzle()); lanterna = 0; aguaVisivel = 3.6;
     novaArea('Toque numa lanterna para escolher o alvo.', f => F[f].tempo * 2 * multiplicadorTempo);
     voltar();
-    dizer('A água está alta demais para acender.', T.Texto2, 5);
   }
   const lanternaX = i => -2.8 + 2.8 * i, LANTERNA_Y = 2.6;
   function escolherLanterna(p) {
@@ -343,18 +415,14 @@ export function iniciar(ponte, canvas) {
   function lutar(criatura, coracoes) {
     trocar('combate');
     ponte.NovoCombate(criatura, coracoes); combate = JSON.parse(ponte.EstadoDoCombate());
-    botao('?', 7.6, 'icone', () => mostrarModelos = !mostrarModelos, 3.8, 1, 1);
     novaArea('Desenhe um símbolo. Mínimo 70%.', f => F[f].tempo * multiplicadorTempo);
-    dizer(criatura === CASCUDO ? 'Redemoinho vira a concha. Depois, Faísca!' : 'Erga o Casco antes do ataque.', T.Texto2, 6);
   }
 
-  function fim(t, cor) {
-    const perdeu = tela === 'combate' && combate.perdeu;
-    criaturaPerdida = perdeu ? combate.criatura : CASCUDO;
+  function fim(t, cor, deNovo = null) {
     trocar('fim');
     resumoFinal = { titulo: t, cor };
-    if (perdeu) botao('Tentar de novo', -3.3, 'principal', () => lutar(criaturaPerdida, dados.coracoesMax));
-    botao('Voltar ao início', -4.9, perdeu ? 'secundario' : 'principal', titulo);
+    if (deNovo) botao('Tentar de novo', -3.3, 'principal', deNovo);
+    botao('Voltar ao início', -4.9, deNovo ? 'secundario' : 'principal', titulo);
     botao('Baixar meus desenhos (CSV)', -6.4, 'fantasma', () => registro.baixarCsv(), 0, M.largura, 1);
   }
 
@@ -368,70 +436,111 @@ export function iniciar(ponte, canvas) {
     return s.trim() || 'Nenhum desenho ainda.';
   }
 
-  // ---------- Lançamentos ----------
+  // ---------- Travessia: Sala 1, combate no corredor, Sala 2 (spec 005) ----------
+
+  function iniciarTravessia() {
+    ponte.NovaTravessia(); emTravessia = true;
+    seguirTravessia();
+  }
+  function seguirTravessia() {
+    etapa = ponte.EtapaAtual();
+    if (etapa === 'Sala') iniciarSala(ponte.NumeroDaSala());
+    else if (etapa === 'Combate') iniciarCorredor();
+    else fim('Você atravessou a primeira região!', T.Lanterna);
+  }
+  // Ao vencer um passo: a magia nova é conquistada, com um treino curto, e a travessia segue.
+  function vencerPasso() {
+    const f = emTravessia ? ponte.Ensina() : -1;
+    if (emTravessia) ponte.Avancar();
+    const seguir = emTravessia ? seguirTravessia : titulo;
+    if (f >= 0) { conquista = f; trocar('conquista', 5.4); dizer('Magia conquistada', T.Rotulo, 1e9);
+      botao('Treinar ' + F[f].nome, -6.9, 'principal', () => treinar([f], seguir)); }
+    else seguir();
+  }
+
+  function iniciarSala(n) {
+    trocar('sala', -8.9);
+    ponte.NovaSala(n); sala = JSON.parse(ponte.EstadoDaSala());
+    voltar();
+    const conhecidas = JSON.parse(ponte.Conhecidas());
+    const daSala = sala.alvos.map(a => a.feitico);
+    novoLivre(() => [...new Set([...conhecidas, ...daSala])], (linha, n0) => {
+      const [xy, tam] = xyDe([linha]);
+      const r = JSON.parse(ponte.LancarNaSala(xy, tam));
+      sala = JSON.parse(ponte.EstadoDaSala());
+      if (r.porcentagem < dados.minimo) { som.tocar('falha'); vibrar([40, 40, 40]); return; }
+      som.tocar(r.porcentagem >= dados.forte ? 'forte' : 'lancar'); vibrar(25);
+      efeitos.push({ x: r.x, y: r.y, r: 1.4, t: 0.8, cor: T.Magia });
+      switch (r.evento) {
+        case 'LanternaAcesa': case 'PonteCresceu': case 'AlvoFeito': break;
+        case 'OrdemErrada': som.tocar('falha'); vibrar([60, 40, 60]); tremor = 0.4; break;
+        case 'PuzzleResolvido':
+          som.tocar('vitoria'); vibrar([30, 50, 30, 50, 120]);
+          esperar(1.6, vencerPasso);
+          break;
+        default: efeitos.push({ x: r.x, y: r.y, r: 0.8, t: 0.5, cor: T.Texto2 });
+      }
+    });
+  }
+
+  function iniciarCorredor() {
+    trocar('corredor', 2.4);
+    ponte.NovoCombateNoCorredor(); corredor = JSON.parse(ponte.EstadoDoCorredor());
+    voltar();
+    novoLivre(() => corredor.pedidas, linha => {
+      const [xy, tam] = xyDe([linha]);
+      const antes = corredor.inimigos;
+      const r = JSON.parse(ponte.LancarNoCorredor(xy, tam));
+      corredor = JSON.parse(ponte.EstadoDoCorredor());
+      if (r.evento === 'Acertou' || r.evento === 'AcertouForte') {
+        som.tocar(r.evento === 'AcertouForte' ? 'forte' : 'lancar'); vibrar(r.acertados > 1 ? [20, 30, 60] : 25);
+        for (const i of antes) if (r.ids.includes(i.id)) {
+          efeitos.push({ x: i.x, y: i.y + 0.6, r: 1.2, t: 0.6, cor: r.evento === 'AcertouForte' ? T.Lanterna : T.Magia });
+          if (!corredor.inimigos.some(o => o.id === i.id)) sumindo.push({ ...i, t: 0.5 });
+        }
+        if (r.acertados > 1) dizer(r.acertados + ' de uma vez · +' + r.pontos, T.Lanterna, 1.2);
+      } else if (r.evento === 'Falhou' || r.evento === 'SemAlvo') { som.tocar('falha'); vibrar([40, 40, 40]); }
+    });
+  }
+
+  function passarCorredor(dt) {
+    const ev = JSON.parse(ponte.PassarCorredor(dt, !!(livre && livre.riscando)));
+    corredor = JSON.parse(ponte.EstadoDoCorredor());
+    for (const e of ev) {
+      if (e === 'LanternaApagada') { som.tocar('ferido'); vibrar(200); tremor = 0.5; }
+      if (e === 'OndaComecou') dizer('Onda ' + (corredor.onda + 1) + ' de ' + corredor.ondas, T.Texto2, 1.6);
+      if (e === 'Derrota') { esperar(1.4, () => fim('Os monstros passaram desta vez', T.Coral, iniciarCorredor)); }
+      if (e === 'Vitoria') { som.tocar('vitoria'); vibrar([30, 50, 30, 50, 120]); dizer('Você venceu a Cuca!', T.Lanterna, 3); esperar(2, vencerPasso); }
+    }
+  }
+
+  function diario() {
+    trocar('diario', -8.6);
+    voltar();
+    const todas = dados.feiticos.map(f => f.id);
+    novoLivre(() => todas, (linha, n) => {
+      if (n && n.porcentagem >= dados.minimo) { som.tocar(n.porcentagem >= dados.forte ? 'forte' : 'lancar'); dizer(F[n.feitico].nome + ' · ' + n.porcentagem + '% · ' + nomeDaFaixa(n.porcentagem), faixa(n.porcentagem), 3); }
+      else { som.tocar('falha'); dizer('Não reconheci: ' + (n ? n.porcentagem : 0) + '%', T.Coral, 2); }
+    });
+  }
+
+  // ---------- Lançamentos (treino e teste) ----------
 
   function lancou(l) {
-    const a = l.avaliacao, p = a.porcentagem + '%  ';
+    const a = l.avaliacao;
     if (tela === 'treino') {
-      anotar('treino', passo, l);
-      if (!l.valeu || a.feitico !== passo) { falhou(l); return; }
+      const f = listaTreino[passo];
+      anotar('treino', f, l);
+      if (!l.valeu || a.feitico !== f) { falhou(l); return; }
       acertou(l);
-      mostrarResultado(passo, l);
+      mostrarResultado(f, l);
     } else if (tela === 'teste') {
-      const f = passo % 3;
+      const f = TREINO[passo % TREINO.length];
       anotar('teste', f, l);
       if (l.valeu && a.feitico === f) { acertou(l); dizer(a.porcentagem + '% · ' + nomeDaFaixa(a.porcentagem), faixa(a.porcentagem)); }
       else if (l.valeu) { som.tocar('falha'); dizer('Parecido com ' + F[a.feitico].nome, T.Coral); }
       else falhou(l);
       esperar(1.2, () => teste(passo + 1));
-    } else if (tela === 'puzzle') {
-      anotar('puzzle', null, l);
-      if (!l.valeu) { falhou(l); return; }
-      acertou(l);
-      const e = ponte.LancarNoPuzzle(a.feitico, lanterna);
-      puzzle = JSON.parse(ponte.EstadoDoPuzzle());
-      switch (e) {
-        case 'AguaDesceu': dizer(p + (puzzle.agua > 0 ? 'A água baixou um pouco.' : 'Toque em uma lanterna e lance Faísca.'), T.Magia, 4); break;
-        case 'LanternaMolhada': dizer('A lanterna está molhada. Baixe a água.', T.Coral); break;
-        case 'LanternaAcesa': dizer(p + 'Acendeu! Escolha a próxima.', T.Magia); break;
-        case 'OrdemErrada': som.tocar('falha'); vibrar([60, 40, 60]); dizer('Ordem errada. Veja o mural.', T.Coral); break;
-        case 'PuzzleResolvido':
-          som.tocar('vitoria'); vibrar([30, 50, 30, 50, 120]); dizer('A porta se abriu!', T.Lanterna);
-          esperar(1.8, () => lutar(CASCUDO, dados.coracoesMax));
-          break;
-        default: dizer('Nada aconteceu.', T.Texto2);
-      }
-    } else if (tela === 'combate') {
-      anotar('combate', null, l);
-      if (!l.valeu) { falhou(l); return; }
-      if (!ponte.TemFolego(a.feitico)) { som.tocar('falha'); dizer('Sem fôlego. Espere um pouco.', T.Coral); return; }
-      acertou(l);
-      reagir(ponte.LancarNoCombate(a.feitico, l.forte), p);
-    }
-  }
-
-  function reagir(e, p) {
-    combate = JSON.parse(ponte.EstadoDoCombate());
-    switch (e) {
-      case 'Nada': break;
-      case 'ConchaVirou': tremor = 0.4; dizer(p + 'A concha virou! Ataque!', T.Magia); break;
-      case 'ConchaFechou': dizer('O Cascudo se desvirou.', T.Texto2); break;
-      case 'BateuNaConcha': dizer('A concha protege. Use Redemoinho.', T.Coral); break;
-      case 'AcertouCriatura': tremor = 0.4; dizer(p + 'Acertou!', T.Magia); break;
-      case 'EscudoErguido': dizer(p + 'Casco erguido.', T.Magia); break;
-      case 'AtaqueBloqueado': tremor = 0.3; vibrar(30); dizer('Bloqueou!', T.Magia); break;
-      case 'CristalDevolvido': tremor = 0.5; vibrar(40); dizer('O cristal voltou nele!', T.Magia); break;
-      case 'HeroiFerido': som.tocar('ferido'); vibrar(200); dizer('Você foi atingido.', T.Coral); break;
-      case 'HeroiVencido':
-        som.tocar('ferido'); vibrar([200, 80, 300]); dizer('Você ficou sem forças.', T.Coral);
-        esperar(1.5, () => fim('A maré venceu desta vez', T.Coral));
-        break;
-      case 'CriaturaVencida':
-        som.tocar('vitoria'); vibrar([30, 50, 30, 50, 120]); dizer(p + 'Venceu!', T.Lanterna);
-        if (combate.criatura === CASCUDO) { const c = combate.coracoes; esperar(1.8, () => lutar(CUSPE_SAL, c)); }
-        else esperar(1.8, () => fim('Você atravessou a sala!', T.Lanterna));
-        break;
-      default: dizer('Não teve efeito.', T.Texto2);
     }
   }
 
@@ -450,19 +559,25 @@ export function iniciar(ponte, canvas) {
         if (area.limite > 0 && area.tempo >= area.limite) concluir(true);
       }
     }
-    if (depois) { if ((espera -= dt) <= 0) { const a = depois; depois = null; a(); } return; }
-    if (tela === 'combate') {
-      const desenhando = area && area.linhas.length > 0;
-      reagir(ponte.PassarCombate(desenhando ? dt * CAMERA_LENTA : dt), '');
-    }
+    passarLivre(dt);
+    efeitos = efeitos.filter(e => (e.t -= dt) > 0);
+    sumindo = sumindo.filter(e => (e.t -= dt) > 0);
+    if (tela === 'corredor' && !(corredor.venceu || corredor.perdeu)) passarCorredor(dt);
+    if (depois) { if ((espera -= dt) <= 0) { const a = depois; depois = null; a(); } }
   }
 
   function desenhar() {
     ctx.fillStyle = T.Fundo;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
+    const dx = tremor > 0 ? Math.sin(relogio * 70) * tremor * 0.25 : 0;
+    ctx.save(); ctx.translate(dx * escala, 0);
     ({ titulo: desenharTitulo, treino: desenharTreino, resultado: desenharResultado, teste: desenharTeste, puzzle: desenharPuzzle,
-      combate: desenharCombate, fim: desenharFim })[tela]();
+      combate: desenharCombate, fim: desenharFim, sala: desenharSala, corredor: desenharCorredor, conquista: desenharConquista,
+      diario: desenharDiario })[tela]();
+    ctx.restore();
     if (area) desenharArea();
+    for (const e of efeitos) anel(e.x, e.y, e.r * (1.6 - e.t), alfa(e.cor, Math.min(1, e.t * 2)), 0.08);
+    desenharLivre();
     for (const b of botoes) desenharBotao(b);
     if (recado.s) texto(recado.s, 0, recado.y, 0.4, recado.cor, 'n800');
   }
@@ -472,10 +587,10 @@ export function iniciar(ponte, canvas) {
     bola(3.3, 8.0, 1.05, alfa(T.Lanterna, 0.18)); bola(3.3, 8.0, 0.48, T.Lanterna);
     rotulo('Porto Salgueiro', 0, 8.1);
     texto('Spell', 0, 6.6, 1.8, T.Magia, 'f800', 'center', true);
-    texto('Desenhe o feitiço certo\nantes que a maré suba.', 0, 4.9, M.letraTexto, T.Texto2, 'n400');
+    texto('Desenhe a magia certa e atravesse\no labirinto sob o porto.', 0, 4.9, M.letraTexto, T.Texto2, 'n400');
     bola(0, 1.6, 4.4, alfa(T.Area, 0.6)); anel(0, 1.6, 2.2, T.AreaBorda, 0.05);
-    simbolo(0, 0, 1.6, 2.6, T.Magia);
-    texto('Capítulo 1: A Sala das Lanternas', 0, -8.9, M.letraRotulo, T.Rotulo, 'n600');
+    simbolo(ID.Faisca, 0, 1.6, 2.6, T.Magia);
+    texto('Capítulo 1: O Labirinto do Porto', 0, -8.9, M.letraRotulo, T.Rotulo, 'n600');
     texto('Versão web ' + versao, 0, -9.55, 0.26, alfa(T.Rotulo, 0.7), 'n400');
   }
 
@@ -486,9 +601,10 @@ export function iniciar(ponte, canvas) {
   }
 
   function desenharTreino() {
-    cabecalho(`Treino ${passo + 1} de 3`, passo, USOS[passo]);
+    const f = listaTreino[passo];
+    cabecalho(listaTreino.length > 1 ? `Treino ${passo + 1} de ${listaTreino.length}` : 'Magia nova · nível ' + F[f].nivel, f, uso(f));
     cartao(0, 3.45, M.largura, 4.6, M.raioCartao, T.Painel);
-    simbolo(passo, 0, 3.45, 3.0, T.Magia);
+    simbolo(f, 0, 3.45, 3.0, T.Magia);
   }
 
   function desenharResultado() {
@@ -496,7 +612,7 @@ export function iniciar(ponte, canvas) {
     rotulo(nomeDaFaixa(p), 0, 8.5);
     texto(p + '%', 0, 6.95, 2.3, faixa(p), 'f800', 'center', true);
     texto(F[f].nome, 0, 5.3, 0.72, T.Texto, 'f600');
-    texto(USOS[f], 0, 3.85, M.letraTexto, T.Texto2, 'n400');
+    texto(uso(f), 0, 3.85, M.letraTexto, T.Texto2, 'n400');
     const y = 0.55, k = 0.78;
     bola(0, y, 5.3, T.Area); anel(0, y, 2.65, T.AreaBorda, 0.04);
     simbolo(f, 0, y, AREA.tamanhoGuia * k, T.Borda, true, false);
@@ -512,71 +628,22 @@ export function iniciar(ponte, canvas) {
   }
 
   function desenharTeste() {
-    const f = passo % 3;
-    cabecalho(`Desenho ${passo + 1} de ${3 * DESENHOS_POR_FEITICO_NO_TESTE}`, f, null);
+    const f = TREINO[passo % TREINO.length];
+    cabecalho(`Desenho ${passo + 1} de ${TREINO.length * DESENHOS_POR_FEITICO_NO_TESTE}`, f, null);
     cartao(0, 3.75, M.largura, 5.0, M.raioCartao, T.Painel);
     simbolo(f, 0, 3.75, 3.3, T.Magia);
   }
 
   function marca(i, x, y, t, cor) { for (let k = 0; k <= i; k++) bola(x + (k - i / 2) * t * 0.42, y, t * 0.32, cor); }
-  function miniModelos(y) { [-2.8, 0, 2.8].forEach((x, i) => simbolo(i, x, y, 0.95, alfa(T.Magia, 0.85), false, false)); }
 
   function desenharPuzzle() {
     rotulo('Sala das Lanternas', 0, 9);
-    texto('Acenda as lanternas na ordem do mural', 0, 8.05, 0.36, T.Texto, 'n600');
-    cartao(0, 6.95, 6.4, 1.3, M.raioCartao, T.Painel, T.Borda);
-    for (let i = 0; i < 3; i++) {
-      marca(puzzle.ordem[i], -2 + 2 * i, 6.95, 0.9, T.Lanterna);
-      if (i < 2) texto('›', -1 + 2 * i, 6.98, 0.5, T.Rotulo, 'n800');
-    }
-    miniModelos(5.4);
     cartao(0, 2.65, M.largura, 4.5, M.raioCartao, T.Painel);
-    for (let i = 0; i < 3; i++) {
-      const x = lanternaX(i);
-      cartao(x, LANTERNA_Y - 1.1, 0.26, 1, 0.13, T.BordaForte);
-      if (puzzle.acesa[i]) bola(x, LANTERNA_Y, 2.2, alfa(T.Lanterna, 0.18));
-      bola(x, LANTERNA_Y, 1.4, puzzle.acesa[i] ? T.Lanterna : T.PainelClaro);
-      marca(i, x, LANTERNA_Y, 0.7, T.Fundo);
-    }
-    bola(lanternaX(lanterna), LANTERNA_Y + 1.15 + 0.12 * Math.sin(relogio * 5), 0.3, T.Magia);
-    aguaVisivel += (puzzle.agua * 1.6 + 0.4 - aguaVisivel) * Math.min(1, 1 / 15);
-    cartao(0, 0.4 + aguaVisivel / 2, M.largura, aguaVisivel, M.raioCartao, alfa(T.AguaFunda, 0.75));
+    for (let i = 0; i < 3; i++) bola(lanternaX(i), LANTERNA_Y, 1.4, puzzle.acesa[i] ? T.Lanterna : T.PainelClaro);
   }
 
   function desenharCombate() {
-    const c = combate;
-    for (let i = 0; i < dados.coracoesMax; i++) coracao(-3.8 + 0.7 * i, 8.7, 0.56, i < c.coracoes);
-    texto('Fôlego', 0.55, 8.7, 0.34, T.Rotulo, 'n600');
-    barra(2.8, 8.7, 2.8, 0.22, c.folego / dados.folegoMax, T.Folego);
-    texto(c.criatura === CASCUDO ? 'Cascudo' : 'Cuspe-sal', 0, 7.6, 0.6, T.Texto, 'f800');
-    barra(0, 7, 4, 0.22, c.vida / c.vidaMax, T.Coral);
-    if (mostrarModelos) miniModelos(6);
-
-    const s = c.venceu ? 0.5 : 1 + 0.25 * c.aviso * c.aviso;
-    const dx = Math.sin(relogio * 60) * tremor * 0.4, y0 = 3.3 + 0.1 * Math.sin(relogio * 2);
-    ctx.save();
-    ctx.translate(X(dx), Y(y0)); ctx.scale(s, c.virado > 0 ? -s : s); ctx.translate(-cx, -cy);
-    if (c.criatura === CASCUDO) {
-      for (let i = 0; i < 4; i++) bola(-1.2 + 0.8 * i, -1.1, 0.6, T.CascoSulco);
-      bola(0, 0, 3, T.Casco); bola(0, 0.1, 2.2, T.CascoEscuro); bola(0, 0.2, 1.3, T.Casco);
-      bola(-0.55, -1, 0.45, T.Lanterna); bola(0.55, -1, 0.45, T.Lanterna);
-      bola(-0.55, -1.05, 0.2, T.Fundo); bola(0.55, -1.05, 0.2, T.Fundo);
-    } else {
-      bola(0, 0, 2.6, T.AguaFunda);
-      for (let i = 0; i < 5; i++) { const a = Math.PI * (0.1 + 0.2 * i); bola(Math.cos(a) * 1.35, Math.sin(a) * 1.35, 0.6, T.Texto2); }
-      bola(-0.5, 0.4, 0.5, T.Texto); bola(0.5, 0.4, 0.5, T.Texto);
-      bola(-0.5, 0.35, 0.22, T.Fundo); bola(0.5, 0.35, 0.22, T.Fundo);
-      bola(0, -0.5, 0.7, T.Fundo);
-    }
-    ctx.restore();
-
-    if (c.escudo > 0) {
-      const p = [];
-      for (let i = 0; i <= 24; i++) { const a = Math.PI * i / 24; p.push({ x: Math.cos(a) * 3.4, y: 0.6 + Math.sin(a) * 3.4 * 0.35 }); }
-      linha(p, alfa(T.Magia, 0.25), 0.45); linha(p, T.Magia, 0.18);
-    }
-    texto('Ataque', -3.3, 0.35, 0.34, T.Rotulo, 'n600');
-    barra(0.9, 0.35, 6.4, 0.22, c.aviso, T.Coral);
+    texto('Combate antigo', 0, 7.6, 0.6, T.Texto, 'f800');
   }
 
   function desenharFim() {
@@ -606,9 +673,247 @@ export function iniciar(ponte, canvas) {
     desenharBotao({ s: 'Lançar', x: AREA.lancarX, y: AREA.botoesY, w: 3.8, h: M.alturaBotao, estilo: 'principal' });
   }
 
+  // ---------- Cena isométrica (spec 005, R7) ----------
+
+  const ISO = dados.isometria, MEIO = ISO.lado / 2, QUARTO = ISO.lado / 4;
+  const PEDRA = { topo: '#1A3A50', topo2: '#173447', junta: T.Borda, esq: '#10283A', dir: '#0D2131', muro: '#21465E', muroEsq: '#14324A', muroDir: '#0F2638' };
+  function poligono(pts, cor, borda) {
+    ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(X(p.x), Y(p.y)) : ctx.moveTo(X(p.x), Y(p.y))); ctx.closePath();
+    ctx.fillStyle = cor; ctx.fill();
+    if (borda) { ctx.strokeStyle = borda; ctx.lineWidth = 0.025 * escala; ctx.stroke(); }
+  }
+  // Bloco (s = i + j, d = i - j) com altura h, centrado no meio da tela em y = yc.
+  function bloco(s, d, yc, h, cores) {
+    const x = d * MEIO, y = yc - s * QUARTO;
+    const topo = { x, y: y + QUARTO + h }, dir = { x: x + MEIO, y: y + h }, baixo = { x, y: y - QUARTO + h }, esq = { x: x - MEIO, y: y + h };
+    if (h > 0) {
+      poligono([esq, baixo, { x: baixo.x, y: baixo.y - h }, { x: esq.x, y: esq.y - h }], cores.esq);
+      poligono([baixo, dir, { x: dir.x, y: dir.y - h }, { x: baixo.x, y: baixo.y - h }], cores.dir);
+    }
+    poligono([topo, dir, baixo, esq], cores.topo, cores.junta);
+  }
+  // Chão e muros: piso onde |d| <= largura; muro alto fora dele. Desenhado de trás para a frente.
+  function cena(largura, yc, vazio) {
+    const bordas = [];
+    for (let s = -24; s <= 24; s++)
+      for (let d = -7; d <= 7; d++) {
+        if ((s + d) % 2) continue;
+        const y = yc - s * QUARTO;
+        if (y < -11.5 || y > 11.5) continue;
+        const muro = Math.abs(d) > largura, v = vazio ? vazio(s, d) : 0;
+        if (v === 1) { bloco(s, d, yc, 0, { topo: '#050B10' }); continue; }
+        if (muro) bloco(s, d, yc, 1.1, { topo: PEDRA.muro, esq: PEDRA.muroEsq, dir: PEDRA.muroDir, junta: alfa(T.Borda, 0.6) });
+        else bloco(s, d, yc, 0, { topo: (s + d) % 4 ? PEDRA.topo : PEDRA.topo2, junta: alfa(T.Borda, 0.55) });
+        // Borda do buraco: a parede de pedra que desce, vista pela câmera.
+        if (v === 2) bordas.push({ x: d * MEIO, y });
+      }
+    for (const { x, y } of bordas) {
+      poligono([{ x: x - MEIO, y }, { x, y: y - QUARTO }, { x, y: y - QUARTO - 0.9 }, { x: x - MEIO, y: y - 0.9 }], PEDRA.esq);
+      poligono([{ x, y: y - QUARTO }, { x: x + MEIO, y }, { x: x + MEIO, y: y - 0.9 }, { x, y: y - QUARTO - 0.9 }], PEDRA.dir);
+    }
+  }
+  function sombra(x, y, w) { ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(X(x), Y(y), w / 2 * escala, w / 5 * escala, 0, 0, 7); ctx.fill(); }
+  function elipse(x, y, rx, ry, cor, borda = true) {
+    ctx.beginPath(); ctx.ellipse(X(x), Y(y), rx * escala, ry * escala, 0, 0, 7); ctx.fillStyle = cor; ctx.fill();
+    if (borda) { ctx.strokeStyle = T.Fundo; ctx.lineWidth = 0.05 * escala; ctx.stroke(); }
+  }
+  function postLanterna(x, y, acesa, t = 1) {
+    sombra(x, y, 0.9 * t);
+    cartao(x, y + 0.55 * t, 0.2 * t, 1.1 * t, 0.08, T.BordaForte);
+    if (acesa) { bola(x, y + 1.3 * t, 2.2 * t, alfa(T.Lanterna, 0.16)); bola(x, y + 1.3 * t, 1.2 * t, alfa(T.Lanterna, 0.25)); }
+    elipse(x, y + 1.3 * t, 0.36 * t, 0.42 * t, acesa ? T.Lanterna : T.PainelClaro);
+  }
+  // A jogadora: capa da cor da magia, de costas para a câmera, olhando o corredor.
+  function jogadora(x, y) {
+    sombra(x, y, 1.1);
+    elipse(x, y + 0.55, 0.5, 0.6, '#1F5E66');
+    elipse(x, y + 0.75, 0.38, 0.45, '#2C7F86', false);
+    elipse(x, y + 1.35, 0.3, 0.3, '#2C7F86');
+    bola(x + 0.32, y + 1.0, 0.18, T.Magia);
+  }
+
+  function desenharSala() {
+    const s1 = sala.numero === 1, yc = 0.6;
+    if (s1) cena(5, yc);
+    else {
+      // O vão: uma faixa de blocos vazios de lado a lado; com a Raiz, uma ponte de raízes cresce no meio.
+      const a = sala.alvos[0], s0 = Math.round((yc - a.y) / QUARTO);
+      cena(5, yc, (s, d) => (Math.abs(s - s0) <= 2 && !(a.feito && Math.abs(d) <= 1 && Math.abs(s - s0) <= 2)) ? 1 : (s === s0 - 3 && !(a.feito && Math.abs(d) <= 1) ? 2 : 0));
+    }
+    // Porta no fundo, no alto da tela.
+    cartao(0, 7.4, 2.2, 2.6, 0.4, sala.resolvida ? alfa(T.Lanterna, 0.35) : T.Fundo, T.BordaForte);
+    rotulo('Sala ' + sala.numero, 0, 9.3);
+    if (s1) {
+      // Mural com a ordem das lanternas e o traço da Faísca gravado na pedra (a pista).
+      cartao(0, 4.6, 6.8, 2.2, M.raioCartao, alfa(T.Painel, 0.92), T.Borda);
+      for (let i = 0; i < 3; i++) {
+        marca(sala.ordem[i], -2.4 + 1.6 * i, 4.6, 0.8, sala.acesas > i ? T.Lanterna : T.Texto2);
+        if (i < 2) texto('›', -1.6 + 1.6 * i, 4.62, 0.45, T.Rotulo, 'n800');
+      }
+      pontilhado(ID.Faisca, 2.55, 4.6, 1.6, alfa(T.Magia, 0.8));
+      for (const a of sala.alvos) { postLanterna(a.x, a.y - 1.3, a.feito); marca(a.indice, a.x, a.y - 2.0, 0.55, T.Texto2); }
+    } else {
+      // O vão: um buraco escuro de lado a lado, com raízes na borda (a pista é o desenho da Raiz).
+      const a = sala.alvos[0];
+      if (!a.feito) {
+        pontilhado(ID.Raiz, -2.9, a.y + 2.5, 1.3, alfa(T.Casco, 0.95));
+        pontilhado(ID.Raiz, 2.9, a.y + 2.5, 1.3, alfa(T.Casco, 0.95));
+      } else {
+        for (let k = 0; k < 8; k++) linha([{ x: -1.25, y: a.y - 1.4 + k * 0.4 }, { x: 1.25, y: a.y - 1.4 + k * 0.4 }], T.CascoSulco, 0.07);
+        for (const sx of [-1, 1]) linha([{ x: sx * 1.35, y: a.y - 1.6 }, { x: sx * 1.15, y: a.y }, { x: sx * 1.35, y: a.y + 1.6 }], T.Casco, 0.16);
+      }
+    }
+    jogadora(0, -6.6);
+  }
+
+  function desenharConquista() {
+    const f = conquista;
+    texto(F[f].nome, 0, 7.2, 1.2, T.Magia, 'f800', 'center', true);
+    rotulo('Nível ' + F[f].nivel, 0, 6.0);
+    bola(0, 1.6, 5.2, T.Area); anel(0, 1.6, 2.6, T.AreaBorda, 0.05);
+    simbolo(f, 0, 1.6, 3.4, T.Magia);
+    texto(uso(f), 0, -2.6, M.letraTexto, T.Texto2, 'n400');
+  }
+
+  function desenharDiario() {
+    rotulo('Diário de magias', 0, 9.3);
+    const conhecidas = new Set(JSON.parse(ponte.Conhecidas()));
+    dados.feiticos.forEach((f, k) => {
+      const x = -3.3 + 2.2 * (k % 4), y = 7.6 - 2.15 * Math.floor(k / 4);
+      const tem = conhecidas.has(f.id);
+      cartao(x, y, 2.0, 1.95, 0.3, T.Painel, tem ? T.BordaForte : T.Borda);
+      simbolo(f.id, x, y + 0.2, 1.05, tem ? T.Magia : alfa(T.Texto2, 0.45), tem, false);
+      texto(f.nome, x, y - 0.68, 0.27, tem ? T.Texto : T.Rotulo, 'n600');
+    });
+    texto('Desenhe em qualquer lugar para praticar.', 0, -1.4, 0.34, T.Texto2, 'n600');
+  }
+
+  // ---------- Combate no corredor ----------
+
+  const C = dados.corredor;
+  function desenharCorredor() {
+    const c = corredor;
+    cena(3, 1.2 - (relogio * 0) % 1);
+    // As três lanternas da jogadora, na base.
+    for (let k = 0; k < C.lanternas; k++) postLanterna(-2.4 + 2.4 * k, -7.9, k < c.lanternas, 0.8);
+    jogadora(0, -6.4);
+    // Monstros de trás para a frente (mais alto na tela = mais longe).
+    const lista = [...c.inimigos].sort((a, b) => b.y - a.y);
+    for (const s of sumindo) { ctx.globalAlpha = Math.max(0, s.t * 2); monstro(s, 1 + (0.5 - s.t)); ctx.globalAlpha = 1; }
+    for (const i of lista) monstro(i, 1);
+    // Placas que se cobririam sobem um pouco (as da frente ficam no lugar), sem sair da tela.
+    const postas = [];
+    for (const i of [...lista].reverse()) {
+      let [px, py, pl, pa] = i.placa;
+      for (let volta = 0; volta < 4; volta++) {
+        const o = postas.find(q => Math.abs(q[0] - px) < (q[2] + pl) / 2 && Math.abs(q[1] - py) < (q[3] + pa) / 2);
+        if (!o) break;
+        const ny = o[1] + (o[3] + pa) / 2 + 0.08;
+        if (ny + pa / 2 > 8.3) break;
+        py = ny;
+      }
+      postas.push([px, py, pl, pa]);
+      i.placaVista = [px, py, pl, pa];
+    }
+    for (const i of lista) placa(i);
+    // HUD embaixo, fora do caminho das placas.
+    texto('Onda ' + Math.max(1, c.onda + 1) + ' de ' + c.ondas, -4.1, -9.35, 0.34, T.Texto2, 'n800', 'left');
+    texto(String(c.pontos), 4.1, -9.35, 0.42, T.Lanterna, 'n800', 'right');
+    if (c.tremendo) texto('A Pisadeira faz o traço tremer', 0, -4.6, 0.3, T.Coral, 'n600');
+    const ap = c.inimigos.find(i => i.id === c.apresentando);
+    if (ap) {
+      const m = MONSTROS[ap.tipo];
+      cartao(0, 9.25, 8.8, 1.3, 0.35, alfa(T.Fundo, 0.9), T.BordaForte);
+      texto(m.nome, 0, 9.5, 0.42, T.Lanterna, 'f800');
+      texto(m.lenda, 0, 9.0, 0.27, T.Texto2, 'n400');
+    }
+  }
+
+  // Placa da fila de magias: a próxima em destaque e tamanho cheio, as seguintes menores, numa linha.
+  function placa(i) {
+    const [px, py, pl, pa] = i.placaVista || i.placa, v = C.vao;
+    cartao(px, py, pl, pa, 0.3, alfa(T.Painel, 0.96), T.BordaForte);
+    let x = px - pl / 2 + v;
+    i.fila.forEach((f, k) => {
+      const l = k === 0 ? C.lado : C.menor;
+      if (k === 0) cartao(x + l / 2, py, l, l, 0.22, alfa(T.Magia, 0.14));
+      simbolo(f, x + l / 2, py, l * 0.72, k === 0 ? T.Magia : T.Texto2, k === 0, false);
+      x += l + v;
+    });
+  }
+
+  // Figuras 2.5D próprias do Spell para os monstros do folclore: volume em 2 ou 3 tons, contorno e sombra.
+  function monstro(i, k) {
+    const x = i.x, y = i.y, t = i.idade, passo = Math.sin(t * 8) * 0.06, h = 1 + 0.03 * Math.sin(t * 3);
+    ctx.save();
+    if (k !== 1) { ctx.translate(X(x), Y(y)); ctx.scale(k, k); ctx.translate(-X(x), -Y(y)); }
+    if (i.preso) bola(x, y + 0.6, 1.8, alfa(T.Casco, 0.35));
+    switch (i.tipo) {
+      case 'Saci':
+        if (i.sumido) { for (let r = 0; r < 3; r++) anel(x, y + 0.5 + r * 0.25, 0.5 - r * 0.12 + 0.05 * Math.sin(t * 20 + r), alfa(T.Texto2, 0.7), 0.06); break; }
+        sombra(x, y, 0.8);
+        cartao(x, y + 0.3, 0.16, 0.6, 0.08, '#4A3328');
+        elipse(x, y + 0.85, 0.32, 0.38 * h, '#5C3F31');
+        elipse(x, y + 1.35 + passo, 0.24, 0.24, '#6B4A39');
+        poligono([{ x: x - 0.24, y: y + 1.45 + passo }, { x: x + 0.24, y: y + 1.45 + passo }, { x: x + 0.05, y: y + 1.95 + passo }], T.Coral, T.Fundo);
+        bola(x - 0.08, y + 1.36 + passo, 0.08, T.Texto); bola(x + 0.08, y + 1.36 + passo, 0.08, T.Texto);
+        break;
+      case 'Curupira':
+        sombra(x, y, 0.9);
+        elipse(x - 0.15, y + 0.12, 0.16, 0.08, '#2F5E52'); elipse(x + 0.15, y + 0.12, 0.16, 0.08, '#2F5E52');
+        elipse(x - 0.15, y + 0.04, 0.06, 0.05, '#1D3D35', false); elipse(x + 0.15, y + 0.04, 0.06, 0.05, '#1D3D35', false); // calcanhar na frente
+        elipse(x, y + 0.75, 0.34, 0.45 * h, T.Casco);
+        elipse(x, y + 1.35, 0.27, 0.27, '#4E8B75');
+        for (let q = 0; q < 5; q++) { const a = Math.PI * (0.15 + 0.175 * q); elipse(x + Math.cos(a) * 0.3, y + 1.45 + Math.sin(a) * 0.3, 0.12, 0.2, q % 2 ? T.Coral : T.Lanterna, false); }
+        bola(x - 0.09, y + 1.36, 0.08, T.Lanterna); bola(x + 0.09, y + 1.36, 0.08, T.Lanterna);
+        break;
+      case 'MulaSemCabeca':
+        sombra(x, y, 1.6);
+        for (const dx of [-0.45, -0.2, 0.2, 0.45]) cartao(x + dx, y + 0.3 + (dx > 0 ? passo : -passo), 0.14, 0.55, 0.06, '#3A2A22');
+        elipse(x, y + 0.8, 0.75, 0.38, '#5A3E2E');
+        elipse(x - 0.1, y + 0.9, 0.5, 0.22, '#6E4C38', false);
+        for (let q = 0; q < 3; q++) elipse(x + 0.6, y + 1.2 + q * 0.18 + Math.abs(Math.sin(t * 9 + q)) * 0.12, 0.2 - q * 0.05, 0.22 - q * 0.04, q ? T.Lanterna : T.Coral, false);
+        break;
+      case 'Pisadeira':
+        sombra(x, y, 0.9);
+        poligono([{ x: x - 0.45, y: y + 0.1 }, { x: x + 0.45, y: y + 0.1 }, { x: x + 0.22, y: y + 1.4 }, { x: x - 0.22, y: y + 1.4 }], '#59666B', T.Fundo);
+        poligono([{ x: x - 0.25, y: y + 0.2 }, { x: x + 0.05, y: y + 0.2 }, { x: x - 0.02, y: y + 1.3 }], '#6F7D82');
+        elipse(x, y + 1.6, 0.25, 0.27, '#8B8B80');
+        for (const s of [-1, 1]) for (let q = 0; q < 3; q++) linha([{ x: x + s * 0.42, y: y + 0.8 }, { x: x + s * (0.62 + q * 0.04), y: y + 0.55 - q * 0.1 }], T.Texto2, 0.04);
+        bola(x - 0.08, y + 1.6, 0.07, T.Coral); bola(x + 0.08, y + 1.6, 0.07, T.Coral);
+        break;
+      case 'Boitata': {
+        const n = 5;
+        for (let q = n - 1; q >= 0; q--) {
+          const sx = x + Math.sin(t * 1.4 + q * 0.7) * 0.5, sy = y + 0.3 + q * 0.42;
+          sombra(sx, sy - 0.25, 0.9);
+          elipse(sx, sy, 0.42 - q * 0.04, 0.3 - q * 0.02, q % 2 ? '#C8562F' : T.Coral);
+          elipse(sx, sy + 0.08, 0.24 - q * 0.03, 0.12, T.Lanterna, false);
+        }
+        bola(x - 0.13, y + 0.36, 0.12, T.Texto); bola(x + 0.13, y + 0.36, 0.12, T.Texto);
+        bola(x - 0.13, y + 0.36, 0.06, T.Fundo); bola(x + 0.13, y + 0.36, 0.06, T.Fundo);
+        break;
+      }
+      case 'Cuca':
+        sombra(x, y, 2.2);
+        poligono([{ x: x - 0.9, y: y + 0.1 }, { x: x + 0.9, y: y + 0.1 }, { x: x + 0.5, y: y + 1.9 }, { x: x - 0.5, y: y + 1.9 }], '#2E3A4A', T.Fundo);
+        poligono([{ x: x - 0.6, y: y + 0.2 }, { x: x - 0.1, y: y + 0.2 }, { x: x - 0.3, y: y + 1.7 }], '#3A4A5C');
+        elipse(x, y + 2.25, 0.55, 0.45, '#4F7A4E');
+        elipse(x, y + 1.95, 0.45, 0.2, '#3F6A40');
+        for (let q = 0; q < 6; q++) linha([{ x: x - 0.5 + q * 0.2, y: y + 2.6 }, { x: x - 0.6 + q * 0.24, y: y + 3.0 + 0.1 * Math.sin(t * 3 + q) }], T.Lanterna, 0.07);
+        bola(x - 0.18, y + 2.35, 0.16, T.Lanterna); bola(x + 0.18, y + 2.35, 0.16, T.Lanterna);
+        bola(x - 0.18, y + 2.35, 0.06, T.Fundo); bola(x + 0.18, y + 2.35, 0.06, T.Fundo);
+        for (let q = 0; q < 4; q++) poligono([{ x: x - 0.3 + q * 0.2, y: y + 1.88 }, { x: x - 0.22 + q * 0.2, y: y + 1.75 }, { x: x - 0.14 + q * 0.2, y: y + 1.88 }], T.Texto);
+        break;
+      default:
+        sombra(x, y, 1); elipse(x, y + 0.8, 0.45, 0.6, T.Painel); elipse(x, y + 1.5, 0.3, 0.3, T.PainelClaro);
+    }
+    ctx.restore();
+  }
+
   let antes = performance.now();
   function quadro(agora) {
-    const dt = Math.min((agora - antes) / 1000, 0.1);
+    const dt = Math.min((agora - antes) / 1000, 0.1) * aceleracao;
     antes = agora;
     passar(dt);
     desenhar();
@@ -620,9 +925,17 @@ export function iniciar(ponte, canvas) {
   requestAnimationFrame(quadro);
 
   // Para testes automáticos e depuração no console.
-  const irPara = { titulo, treino: () => treino(0), teste: () => teste(1), puzzle: iniciarPuzzle,
-    combate: () => lutar(CASCUDO, dados.coracoesMax - 1), fim: () => fim('Você atravessou a sala!', T.Lanterna) };
+  const irPara = { titulo, treino: () => treinar(TREINO, iniciarTravessia), teste: () => teste(1), puzzle: iniciarPuzzle,
+    sala1: () => { emTravessia = false; iniciarSala(1); }, sala2: () => { emTravessia = false; iniciarSala(2); },
+    corredor: () => { emTravessia = false; iniciarCorredor(); }, diario,
+    conquista: () => { conquista = ID.Faisca; trocar('conquista', 5.4); dizer('Magia conquistada', T.Rotulo, 1e9); },
+    combate: () => lutar(CASCUDO, dados.coracoesMax - 1), fim: () => fim('Você atravessou a primeira região!', T.Lanterna) };
   return { dados, versao, layout, tema: T, irPara: nome => irPara[nome](), historico: () => historico.slice(),
-    paraTela: p => ({ x: X(p.x) / dpr, y: Y(p.y) / dpr }), estado: () => ({ tela, recado: recado.s, puzzle, combate }), tocar, continuar,
-    soltar: () => { if (area) area.riscando = false; }, paraMundo };
+    paraTela: p => ({ x: X(p.x) / dpr, y: Y(p.y) / dpr }),
+    estado: () => ({ tela, recado: recado.s, sala, corredor, etapa, conquista,
+      livre: livre ? { pontos: livre.linha.length, riscando: livre.riscando, nota: livre.nota } : null }),
+    tocar, continuar: p => (livre && livre.riscando ? continuarLivre : continuar)(p), soltar: soltarDedo, paraMundo,
+    acelerar: k => { aceleracao = Math.max(1, Math.min(8, k)); }, travessia: iniciarTravessia,
+    // Lança direto (sem desenhar) para o roteiro que testa o equilíbrio na página.
+    lancarMagia: (id, p) => { const r = JSON.parse(ponte.LancarMagiaNoCorredor(id, p)); corredor = JSON.parse(ponte.EstadoDoCorredor()); return r; } };
 }

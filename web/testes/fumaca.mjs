@@ -1,5 +1,5 @@
 // Teste de fumaça da versão web: abre o site publicado num Chrome sem tela, com tamanho de celular,
-// e joga o começo do treino desenhando a Faísca. Uso: node fumaca.mjs <pasta-do-site> [pasta-das-fotos]
+// e joga o começo do treino desenhando o Corte. Uso: node fumaca.mjs <pasta-do-site> [pasta-das-fotos]
 import { chromium } from 'playwright-core';
 import http from 'node:http';
 import fs from 'node:fs';
@@ -41,7 +41,7 @@ try {
   await pagina.evaluate(() => window.spell.tocar(window.spell.layout.jogar));
   conferir((await pagina.evaluate(() => window.spell.estado().tela)) === 'treino', 'o botão Começar a travessia abre o treino');
 
-  // Desenha a Faísca sobre o pontilhado, linha por linha, como um dedo faria.
+  // Desenha o Corte (primeira magia do treino) sobre o pontilhado, linha por linha, como um dedo faria.
   await pagina.evaluate(() => {
     const s = window.spell, f = s.dados.feiticos[0], cy = s.layout.centroGuia.y, t = s.layout.tamanhoGuia;
     for (const l of f.linhas) {
@@ -56,7 +56,7 @@ try {
   if (fotos) await pagina.screenshot({ path: path.join(fotos, '2-desenho.png') });
   await pagina.evaluate(() => window.spell.tocar(window.spell.layout.lancar));
   const recado = await pagina.evaluate(() => window.spell.estado().recado);
-  conferir(/aprendeu Faísca/.test(recado), 'a Faísca desenhada valeu: "' + recado + '"');
+  conferir(/aprendeu Corte/.test(recado), 'o Corte desenhado valeu: "' + recado + '"');
   conferir((await pagina.evaluate(() => window.spell.estado().tela)) === 'resultado', 'a tela de resultado abriu');
   if (fotos) await pagina.screenshot({ path: path.join(fotos, '3-acertou.png') });
   conferir(erros.length === 0, 'sem erros no console' + (erros.length ? ': ' + erros.join(' | ') : ''));
