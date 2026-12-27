@@ -9,14 +9,13 @@ namespace Spell.Jogo
     /// Conduz o protótipo: título, treino, resultado, teste, puzzle, combate e fim, no visual do Spell (spec 004).
     /// Tudo é criado por código, então a cena pode ficar vazia.
     /// </summary>
-    public class Jogo : MonoBehaviour
+    public partial class Jogo : MonoBehaviour
     {
-        enum Tela { Titulo, Treino, Resultado, Teste, Puzzle, Combate, Fim }
+        enum Tela { Titulo, Treino, Resultado, Teste, Puzzle, Combate, Fim, Sala, Corredor, Conquista, Diario }
 
         const float CameraLenta = 0.25f;
         const int DesenhosPorFeiticoNoTeste = 5;
         const float Largura = 8.3f;
-        static readonly string[] Usos = { "Ataca e acende lanternas.", "Bloqueia um ataque.", "Puxa, gira e baixa a água." };
 
         Tela tela;
         Transform raiz;
@@ -78,7 +77,7 @@ namespace Spell.Jogo
         {
             if (raiz != null) Destroy(raiz.gameObject);
             raiz = Arte.Grupo(null, "Tela " + t);
-            tela = t; area = null; botoes.Clear(); depois = null; espera = 0; tremor = 0; relogio = 0;
+            tela = t; area = null; livre = null; cenaT = null; aneis.Clear(); botoes.Clear(); depois = null; espera = 0; tremor = 0; relogio = 0;
             recado = Arte.Texto(raiz, "", 0, recadoY, 0.4f, Tema.Texto, 60, Peso.Nunito800);
             recadoTempo = 0;
         }
@@ -142,6 +141,8 @@ namespace Spell.Jogo
             var telaAntes = raiz;
             bool usado = area != null && area.Atualizar(t, dt);
             if (raiz != telaAntes) return;
+            if (livre != null) { livre.Ativo = depois == null; usado |= livre.Atualizar(t, dt); if (raiz != telaAntes) return; }
+            AnimarAneis(dt);
 
             if (depois != null)
             {
@@ -149,6 +150,9 @@ namespace Spell.Jogo
             }
             else if (tela == Tela.Puzzle && t.Comecou && !usado) EscolherLanterna(t.Pos);
             else if (tela == Tela.Combate) PassarCombate(area.Desenhando ? dt * CameraLenta : dt);
+            else if (tela == Tela.Corredor) { PassarCorredor(dt); if (raiz != telaAntes) return; }
+            if (tela == Tela.Corredor) AnimarCorredor(dt);
+            if (tela == Tela.Sala && cenaT != null) { tremor = Mathf.Max(0, tremor - dt); cenaT.localPosition = new Vector3(Mathf.Sin(relogio * 60) * tremor * 0.3f, 0, 0); }
 
             if (tela == Tela.Puzzle) AnimarPuzzle(dt);
             if (tela == Tela.Combate) AnimarCombate(dt);
@@ -180,6 +184,7 @@ namespace Spell.Jogo
         {
             Trocar(Tela.Titulo, -1.6f);
             registro = new Registro();
+            travessia = null; emTravessia = false;
             Arte.Onda(raiz, -4.4f, 0.3f, 0f, Tema.Onda1, 0);
             Arte.Onda(raiz, -5.7f, 0.3f, 1.3f, Tema.Onda2, 1);
             Arte.Onda(raiz, -7.0f, 0.25f, 2.4f, Tema.Onda3, 2);
@@ -193,15 +198,16 @@ namespace Spell.Jogo
             Arte.Anel(raiz, 0, 1.6f, 2.2f, Tema.AreaBorda, 0.05f, 5);
             Arte.Simbolo(raiz, Feitico.Faisca, 0, 1.6f, 2.6f, Tema.Magia, 6);
 
-            Botao("Começar a travessia", -3.0f, Estilo.Principal, () => Treino(0));
+            Botao("Começar a travessia", -3.0f, Estilo.Principal, () => Treinar(Simbolos.Todos, IniciarTravessia));
             Botao("Treinar símbolos", -4.55f, Estilo.Secundario, () => Teste(0), 0, Largura, 1.23f);
-            Botao("Pular o treino", -6.0f, Estilo.Secundario, Puzzle, -2.1f, 4.1f, 1.1f);
+            Botao("Pular o treino", -6.0f, Estilo.Secundario, IniciarTravessia, -2.1f, 4.1f, 1.1f);
+            Botao("Diário de magias", -7.45f, Estilo.Secundario, Diario, 0, Largura, 1.1f);
             Botao(TextoTempo(), -6.0f, Estilo.Secundario, () =>
             {
                 multiplicadorTempo = multiplicadorTempo > 1.4f ? 1f : 1.5f;
                 Titulo();
             }, 2.1f, 4.1f, 1.1f);
-            Arte.Texto(raiz, "Capítulo 1: A Sala das Lanternas", 0, -8.9f, Tema.LetraRotulo, Tema.Rotulo, 30, Peso.Nunito600);
+            Arte.Texto(raiz, "Região 1: o labirinto", 0, -8.9f, Tema.LetraRotulo, Tema.Rotulo, 30, Peso.Nunito600);
         }
 
         string TextoTempo() { return multiplicadorTempo > 1.4f ? "Tempo: longo" : "Tempo: normal"; }
@@ -219,18 +225,19 @@ namespace Spell.Jogo
         void Treino(int i)
         {
             passo = i;
-            var f = Simbolos.Todos[i];
+            var f = listaTreino[i];
             Trocar(Tela.Treino);
-            Cabecalho("Treino " + (i + 1) + " de 3", f, Usos[i]);
+            Cabecalho("Treino " + (i + 1) + " de " + listaTreino.Count, f, Uso(f));
             Arte.Cartao(raiz, 0, 3.45f, Largura, 4.6f, Tema.RaioCartao, Tema.Painel, 1);
             Arte.Simbolo(raiz, f, 0, 3.45f, 3.0f, Tema.Magia, 5);
             CriarArea("Cubra o pontilhado, sem pressa.");
             area.Guia(f);
+            area.Permitidas = PermitidasNoTreino();
         }
 
         void LancouTreino(Lancamento l)
         {
-            var f = Simbolos.Todos[passo];
+            var f = listaTreino[passo];
             registro.Anotar("treino", f, l);
             if (!l.Valeu || l.Avaliacao.Feitico != f) { Falhou(l); return; }
             sons.Tocar(l.Forte ? "forte" : "lancar");
@@ -246,7 +253,7 @@ namespace Spell.Jogo
             Arte.TextoComBrilho(raiz, p + "%", 0, 6.95f, 2.3f, Tema.Faixa(p), 30, Peso.Fraunces800);
             Arte.Texto(raiz, Simbolos.Nome(f), 0, 5.3f, 0.72f, Tema.Texto, 30, Peso.Fraunces600);
             Recado("Você aprendeu " + Simbolos.Nome(f) + ".", Tema.Texto2, 999f);
-            Arte.Texto(raiz, Usos[i], 0, 3.85f, Tema.LetraTexto, Tema.Texto2, 30, Peso.Nunito400);
+            Arte.Texto(raiz, Uso(f), 0, 3.85f, Tema.LetraTexto, Tema.Texto2, 30, Peso.Nunito400);
 
             // O desenho do jogador sobre o modelo.
             const float y = 0.55f, k = 0.78f;
@@ -269,16 +276,16 @@ namespace Spell.Jogo
                 Arte.Texto(raiz, nomes[c], x, -3.08f, 0.29f, Tema.Rotulo, 30, Peso.Nunito600);
                 Arte.Texto(raiz, valores[c], x, -3.7f, 0.5f, Tema.Texto, 30, Peso.Nunito800);
             }
-            Botao("Continuar", -6.9f, Estilo.Principal, () => { if (i + 1 < 3) Treino(i + 1); else Puzzle(); });
+            Botao("Continuar", -6.9f, Estilo.Principal, () => { if (i + 1 < listaTreino.Count) Treino(i + 1); else (aoFimDoTreino ?? IniciarTravessia)(); });
             Botao("Voltar ao início", -8.4f, Estilo.Fantasma, Titulo, 0, Largura, 1.1f);
         }
 
         void Teste(int i)
         {
             passo = i;
-            int total = 3 * DesenhosPorFeiticoNoTeste;
+            int total = Simbolos.Todos.Length * DesenhosPorFeiticoNoTeste;
             if (i >= total) { Fim("Resultado do teste", Tema.Lanterna); return; }
-            var f = Simbolos.Todos[i % 3];
+            var f = Simbolos.Todos[i % Simbolos.Todos.Length];
             Trocar(Tela.Teste);
             Cabecalho("Desenho " + (i + 1) + " de " + total, f, null);
             Arte.Cartao(raiz, 0, 3.75f, Largura, 5.0f, Tema.RaioCartao, Tema.Painel, 1);
@@ -289,7 +296,7 @@ namespace Spell.Jogo
 
         void LancouTeste(Lancamento l)
         {
-            var f = Simbolos.Todos[passo % 3];
+            var f = Simbolos.Todos[passo % Simbolos.Todos.Length];
             registro.Anotar("teste", f, l);
             if (l.Valeu && l.Avaliacao.Feitico == f)
             {
@@ -352,7 +359,7 @@ namespace Spell.Jogo
         Transform MiniModelos(float y)
         {
             var g = Arte.Grupo(raiz, "Modelos");
-            for (int i = 0; i < 3; i++) Arte.Simbolo(g, Simbolos.Todos[i], -2.8f + 2.8f * i, y, 0.95f, Arte.Alfa(Tema.Magia, 0.85f), 9, false, false);
+            for (int i = 0; i < 3; i++) Arte.Simbolo(g, Simbolos.Seis[i], -2.8f + 2.8f * i, y, 0.95f, Arte.Alfa(Tema.Magia, 0.85f), 9, false, false);
             return g;
         }
 
@@ -532,7 +539,7 @@ namespace Spell.Jogo
                         q.Y * AreaDesenho.TamanhoGuia + AreaDesenho.GuiaY + (float)(sorte.NextDouble() - 0.5) * 0.12f));
                 linhas.Add(nova);
             }
-            return new Lancamento { Avaliacao = Avaliador.Avaliar(linhas, Simbolos.Todos), Tempo = 2.4f, Linhas = linhas };
+            return new Lancamento { Avaliacao = Avaliador.Avaliar(linhas, new[] { f }), Tempo = 2.4f, Linhas = linhas };
         }
 
         /// <summary>Passa por cada tela e grava um PNG 1080×1920 de cada uma na pasta.</summary>
@@ -542,12 +549,14 @@ namespace Spell.Jogo
             var telas = new KeyValuePair<string, Action>[]
             {
                 new KeyValuePair<string, Action>("1-titulo", Titulo),
-                new KeyValuePair<string, Action>("2-treino", () => Treino(0)),
-                new KeyValuePair<string, Action>("3-resultado", () => { passo = 0; Resultado(Feitico.Faisca, Exemplo(Feitico.Faisca)); }),
-                new KeyValuePair<string, Action>("4-teste", () => Teste(1)),
-                new KeyValuePair<string, Action>("5-puzzle", Puzzle),
-                new KeyValuePair<string, Action>("6-combate", () => Lutar(Criatura.Cascudo, 4)),
-                new KeyValuePair<string, Action>("7-fim", () => Fim("Você atravessou a sala!", Tema.Lanterna)),
+                new KeyValuePair<string, Action>("2-treino", () => { listaTreino = Simbolos.Todos; Treino(0); }),
+                new KeyValuePair<string, Action>("3-resultado", () => { passo = 0; Resultado(Feitico.Corte, Exemplo(Feitico.Corte)); }),
+                new KeyValuePair<string, Action>("4-sala1", () => { travessia = new Travessia(); emTravessia = true; IniciarSala(1); }),
+                new KeyValuePair<string, Action>("5-corredor", () => { IniciarCorredor(); for (int k = 0; k < 120; k++) corredor.Passar(0.1f, false); AnimarCorredor(0); }),
+                new KeyValuePair<string, Action>("6-conquista", () => Conquista(Feitico.Faisca, Titulo)),
+                new KeyValuePair<string, Action>("7-sala2", () => IniciarSala(2)),
+                new KeyValuePair<string, Action>("8-diario", Diario),
+                new KeyValuePair<string, Action>("9-fim", () => Fim("Você atravessou a primeira região!", Tema.Lanterna)),
             };
             var rt = new RenderTexture(1080, 1920, 24) { antiAliasing = 4 };
             var img = new Texture2D(1080, 1920, TextureFormat.RGB24, false);
@@ -576,6 +585,7 @@ namespace Spell.Jogo
         void Fim(string titulo, Color c)
         {
             bool perdeu = tela == Tela.Combate && combate.Perdeu;
+            bool perdeuCorredor = tela == Tela.Corredor && corredor != null && corredor.Perdeu;
             var criatura = perdeu ? combate.Criatura : Criatura.Cascudo;
             Trocar(Tela.Fim);
             Arte.TextoComBrilho(raiz, titulo, 0, 7.6f, 0.62f, c, 30, Peso.Fraunces800);
@@ -583,7 +593,8 @@ namespace Spell.Jogo
             Arte.Cartao(raiz, 0, 2.5f, Largura, 6.6f, Tema.RaioCartao, Tema.Painel, 1);
             Arte.Texto(raiz, registro.Resumo().Trim(), 0, 2.5f, 0.36f, Tema.Texto, 30, Peso.Nunito600);
             if (perdeu) Botao("Tentar de novo", -3.3f, Estilo.Principal, () => Lutar(criatura, Combate.CoracoesMax));
-            Botao("Voltar ao início", -4.9f, perdeu ? Estilo.Secundario : Estilo.Principal, Titulo);
+            else if (perdeuCorredor) Botao("Tentar de novo", -3.3f, Estilo.Principal, IniciarCorredor);
+            Botao("Voltar ao início", -4.9f, perdeu || perdeuCorredor ? Estilo.Secundario : Estilo.Principal, Titulo);
         }
     }
 }

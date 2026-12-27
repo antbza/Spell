@@ -16,6 +16,8 @@ namespace Spell.Jogo
 
         public static Color Alfa(Color c, float a) { return new Color(c.r, c.g, c.b, a); }
 
+        public static Material MaterialPadrao() { return Material(); }
+
         static Material Material()
         {
             if (material == null) material = new Material(Shader.Find("Sprites/Default"));
@@ -155,6 +157,27 @@ namespace Spell.Jogo
         public static SpriteRenderer Bola(Transform pai, float x, float y, float d, Color c, int ordem)
         {
             return Forma(pai, Circulo(), x, y, d, d, c, ordem);
+        }
+
+        /// <summary>Elipse cheia, com os raios em unidades do mundo.</summary>
+        public static SpriteRenderer Elipse(Transform pai, float x, float y, float rx, float ry, Color c, int ordem)
+        {
+            return Forma(pai, Circulo(), x, y, rx * 2, ry * 2, c, ordem);
+        }
+
+        /// <summary>Elipse com contorno escuro fino (figuras 2.5D da spec 005).</summary>
+        public static SpriteRenderer ElipseComContorno(Transform pai, float x, float y, float rx, float ry, Color c, int ordem)
+        {
+            Elipse(pai, x, y, rx + 0.025f, ry + 0.025f, Tema.Fundo, ordem);
+            return Elipse(pai, x, y, rx, ry, c, ordem);
+        }
+
+        /// <summary>Polígono convexo cheio (os pontos em volta, em qualquer sentido).</summary>
+        public static MeshRenderer Poligono(Transform pai, Color c, int ordem, params Vector2[] pontos)
+        {
+            var m = new Malha();
+            m.Poligono(c, pontos);
+            return m.Criar(pai, ordem);
         }
 
         public static SpriteRenderer Coracao(Transform pai, float x, float y, float tamanho, bool cheio, int ordem)
@@ -377,6 +400,34 @@ namespace Spell.Jogo
         {
             Object.Destroy(brilho.gameObject);
             Object.Destroy(nucleo.gameObject);
+        }
+    }
+
+    /// <summary>Junta muitos polígonos de cor chapada numa malha só (o chão isométrico tem centenas de blocos).</summary>
+    public class Malha
+    {
+        readonly List<Vector3> v = new List<Vector3>();
+        readonly List<Color> c = new List<Color>();
+        readonly List<int> t = new List<int>();
+
+        public void Poligono(Color cor, params Vector2[] p)
+        {
+            int b = v.Count;
+            foreach (var q in p) { v.Add(new Vector3(q.x, q.y, 0)); c.Add(cor); }
+            for (int i = 1; i + 1 < p.Length; i++) { t.Add(b); t.Add(b + i); t.Add(b + i + 1); t.Add(b); t.Add(b + i + 1); t.Add(b + i); }
+        }
+
+        public MeshRenderer Criar(Transform pai, int ordem)
+        {
+            var g = new GameObject("Malha");
+            g.transform.SetParent(pai, false);
+            var m = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+            m.SetVertices(v); m.SetColors(c); m.SetTriangles(t, 0);
+            g.AddComponent<MeshFilter>().sharedMesh = m;
+            var r = g.AddComponent<MeshRenderer>();
+            r.sharedMaterial = Arte.MaterialPadrao();
+            r.sortingOrder = ordem;
+            return r;
         }
     }
 

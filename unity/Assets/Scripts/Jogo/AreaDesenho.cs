@@ -32,6 +32,8 @@ namespace Spell.Jogo
         public event Action<Lancamento> AoLancar;
         /// <summary>Escolhe o limite de tempo quando o jogo identifica o feitiço. Zero é sem limite.</summary>
         public Func<Feitico, float> Limite = f => 0;
+        /// <summary>Magias que o desenho pode ser (no treino de uma conquista entra a magia nova).</summary>
+        public IList<Feitico> Permitidas = Simbolos.Todos;
         public bool Ativa = true;
         public bool Desenhando { get { return linhas.Count > 0; } }
 
@@ -154,11 +156,11 @@ namespace Spell.Jogo
 
         void Conferir()
         {
-            var a = Avaliador.Avaliar(linhas, Simbolos.Todos);
+            var a = Avaliador.Avaliar(linhas, Permitidas);
             bool reconheceu = a.Porcentagem >= 35;
             // Enquanto não reconhece, vale o maior tempo. Depois, o tempo do feitiço identificado.
             float maior = 0;
-            foreach (var f in Simbolos.Todos) maior = Mathf.Max(maior, Limite(f));
+            foreach (var f in Permitidas) maior = Mathf.Max(maior, Limite(f));
             limite = reconheceu ? Limite(a.Feitico) : maior;
             nome.text = reconheceu ? Arte.Espacar(Simbolos.Nome(a.Feitico)) : "";
             porcentagem.text = reconheceu ? a.Porcentagem + "%" : "…";
@@ -171,7 +173,7 @@ namespace Spell.Jogo
         {
             var copia = new List<List<Pt>>();
             foreach (var l in linhas) copia.Add(new List<Pt>(l));
-            var r = new Lancamento { Avaliacao = Avaliador.Avaliar(linhas, Simbolos.Todos), Tempo = tempo, TempoAcabou = acabou, Linhas = copia };
+            var r = new Lancamento { Avaliacao = Avaliador.Avaliar(linhas, Permitidas), Tempo = tempo, TempoAcabou = acabou, Linhas = copia };
             Apagar();
             if (!r.Valeu) MostrarFaltou(r.Avaliacao.Faltou);
             if (AoLancar != null) AoLancar(r);
