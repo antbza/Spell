@@ -151,7 +151,8 @@ jobs:
       - name: Preparar o site
         if: env.TEM_LICENCA == 'true'
         run: |
-          pasta=$(dirname "$(find build -name index.html -path '*WebGL*' | head -1)")
+          # A pasta do jogo é a que tem Build/ ao lado do index.html (o template também tem apk/index.html).
+          pasta=$(dirname "$(find build -path '*WebGL*' -name index.html -exec sh -c 'test -d "$(dirname "$1")/Build"' _ {} \; -print | head -1)")
           test -f "$pasta/index.html" || { echo "::error::O Unity terminou sem gerar a web."; exit 1; }
           mkdir -p site && sudo cp -r "$pasta"/. site/ && sudo chown -R "$USER" site
           sed -i "s/__VERSAO__/$VERSAO/" site/sw.js
