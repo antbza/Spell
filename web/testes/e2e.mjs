@@ -73,10 +73,15 @@ try {
   await pagina.evaluate(() => window.spell.acelerar(3));
   const inicio = Date.now();
   let maxNaTela = 0, viuApresentacao = false, viuCuca = false;
-  while (Date.now() - inicio < 240000) {
+  // No runner o WebGL roda com swiftshader (CPU) e poucos quadros por segundo; como o jogo limita
+  // cada quadro a 0,1 s, o tempo de jogo anda mais devagar que o relógio. Por isso o robô só para
+  // se ficar 2 min sem fazer pontos (ou depois de 15 min), e não num prazo fixo curto.
+  let ultimosPontos = -1, desdeProgresso = Date.now();
+  while (Date.now() - inicio < 900000 && Date.now() - desdeProgresso < 120000) {
     const e = await estado();
     if (e.tela !== 'corredor' || e.corredor.venceu || e.corredor.perdeu) break;
     const c = e.corredor;
+    if (c.pontos !== ultimosPontos) { ultimosPontos = c.pontos; desdeProgresso = Date.now(); }
     maxNaTela = Math.max(maxNaTela, c.inimigos.length);
     viuApresentacao ||= c.apresentando > 0;
     viuCuca ||= c.inimigos.some(i => i.tipo === 'Cuca');
@@ -87,7 +92,8 @@ try {
     await pagina.waitForTimeout(260);
   }
   const fimDoCombate = (await estado()).corredor;
-  r.conferir(fimDoCombate.venceu, `o robô vence as ${fimDoCombate.ondas} ondas (lanternas ${fimDoCombate.lanternas}, pontos ${fimDoCombate.pontos}, até ${maxNaTela} monstros na tela)`);
+  const segundos = Math.round((Date.now() - inicio) / 1000);
+  r.conferir(fimDoCombate.venceu, `o robô vence as ${fimDoCombate.ondas} ondas em ${segundos} s (lanternas ${fimDoCombate.lanternas}, pontos ${fimDoCombate.pontos}, até ${maxNaTela} monstros na tela)`);
   r.conferir(viuApresentacao, 'monstros novos são apresentados com nome e lenda');
   r.conferir(viuCuca, 'a Cuca aparece no fim');
   await pagina.evaluate(() => window.spell.acelerar(1));
