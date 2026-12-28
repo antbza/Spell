@@ -38,3 +38,6 @@ unity/Assets/_Recovery/
 unity/Assets/_Recovery.meta
 unity/*.log
 
+
+# Chave do Android escrita pelo CI só durante o build (scripts/gerar-unity.sh)
+unity/.assinatura-android/

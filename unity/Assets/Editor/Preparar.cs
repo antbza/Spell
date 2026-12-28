@@ -91,8 +91,9 @@ namespace Spell.Ferramentas
         }
 
         /// <summary>
-        /// Usado pelo CI (GitHub Actions + GameCI). Lê a versão, o caminho e a chave de assinatura
-        /// da linha de comando, gera o APK e encerra com código 0 (deu certo) ou 1 (falhou).
+        /// Usado pelo CI (GitHub Actions + GameCI). Lê a versão e o caminho da linha de comando e a chave
+        /// de assinatura dos arquivos que scripts/gerar-unity.sh grava em .assinatura-android (nunca de
+        /// argumentos, que ficariam visíveis na lista de processos), gera o APK e encerra com 0 ou 1.
         /// </summary>
         public static void GerarNoCI()
         {
@@ -109,14 +110,17 @@ namespace Spell.Ferramentas
             int codigo;
             if (int.TryParse(arg("androidVersionCode"), out codigo)) PlayerSettings.Android.bundleVersionCode = codigo;
 
-            var chave = arg("androidKeystoreName");
-            if (!string.IsNullOrEmpty(chave) && File.Exists(chave))
+            var assinatura = Path.Combine(Path.GetDirectoryName(Application.dataPath), ".assinatura-android");
+            var chave = Path.Combine(assinatura, "spell.keystore");
+            if (File.Exists(chave))
             {
+                Func<string, string> ler = nome => File.ReadAllText(Path.Combine(assinatura, nome));
                 PlayerSettings.Android.useCustomKeystore = true;
-                PlayerSettings.Android.keystoreName = Path.GetFullPath(chave);
-                PlayerSettings.Android.keystorePass = arg("androidKeystorePass");
-                PlayerSettings.Android.keyaliasName = arg("androidKeyaliasName");
-                PlayerSettings.Android.keyaliasPass = arg("androidKeyaliasPass");
+                PlayerSettings.Android.keystoreName = chave;
+                PlayerSettings.Android.keystorePass = ler("senha-da-chave");
+                PlayerSettings.Android.keyaliasName = ler("apelido");
+                PlayerSettings.Android.keyaliasPass = ler("senha-do-apelido");
+                Debug.Log("APK assinado com a chave do projeto.");
             }
             else Debug.LogWarning("Sem chave de assinatura: o APK sai com a chave de depuração.");
 
