@@ -31,14 +31,18 @@ Cada envio para a branch `main` testa o jogo e publica as duas versões, com o m
 3. No Hub, em **Projects > Add > Add project from disk**, escolha a pasta **`unity`** dentro do repositório.
 4. Aperte **Play** e desenhe com o mouse. O menu **Spell** gera o APK ou instala no celular conectado.
 
-## Licença do Unity (para o APK sair pela nuvem)
+## Licença do Unity (para o APK e a web do Unity saírem pela nuvem)
 
-1. No Unity Hub: **Preferences > Licenses > Add > Get a free personal license**.
-2. Isso cria `C:\ProgramData\Unity\Unity_lic.ulf`.
-3. No GitHub: **Settings > Secrets and variables > Actions > New repository secret**, crie:
-   - `UNITY_LICENSE`: o conteúdo inteiro do arquivo `.ulf`
-   - `UNITY_EMAIL` e `UNITY_PASSWORD`: os da sua conta Unity
-4. Em **Actions**, rode **Publicar** de novo (botão **Run workflow**).
+A licença Personal (grátis) ativa no CI só com a conta Unity. Não precisa de arquivo `.ulf`:
+a Unity não gera mais esse arquivo para contas Personal.
+
+1. Na conta Unity (id.unity.com), deixe a **verificação em duas etapas desligada**: o CI não tem como digitar o código.
+2. No GitHub: **Settings > Secrets and variables > Actions > New repository secret**, crie:
+   - `UNITY_EMAIL`: o e-mail da sua conta Unity
+   - `UNITY_PASSWORD`: a senha dessa conta
+3. Em **Actions**, rode **Publicar** de novo (botão **Run workflow**).
+
+Opcional: quem tiver um `.ulf` (licença Pro, Enterprise ou antiga) pode pôr o conteúdo em `UNITY_LICENSE`; o CI tenta ele primeiro.
 
 Sem esses segredos, o APK é pulado e a web publicada é a web leve de reserva. Com eles, a web passa a ser o próprio jogo do Unity (WebGL), igual ao APK.
 

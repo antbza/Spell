@@ -47,7 +47,8 @@ jobs:
     needs: nucleo
     runs-on: ubuntu-latest
     env:
-      TEM_LICENCA: ${{ secrets.UNITY_LICENSE != '' }}
+      # Licença Personal: basta UNITY_EMAIL e UNITY_PASSWORD (conta sem verificação em duas etapas). UNITY_LICENSE (.ulf) é opcional.
+      TEM_LICENCA: ${{ secrets.UNITY_LICENSE != '' || (secrets.UNITY_EMAIL != '' && secrets.UNITY_PASSWORD != '') }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-dotnet@v6
@@ -98,8 +99,8 @@ jobs:
       - name: Avisar que a web publicada é a reserva
         if: env.TEM_LICENCA != 'true'
         run: |
-          echo "::warning::Sem UNITY_LICENSE: publicando a web leve de reserva, não o Unity WebGL."
-          echo "### Web publicada: reserva (web leve). Cadastre UNITY_LICENSE para publicar o Unity WebGL." >> "$GITHUB_STEP_SUMMARY"
+          echo "::warning::Sem licença do Unity (UNITY_EMAIL e UNITY_PASSWORD): publicando a web leve de reserva, não o Unity WebGL."
+          echo "### Web publicada: reserva (web leve). Cadastre UNITY_EMAIL e UNITY_PASSWORD para publicar o Unity WebGL." >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-pages-artifact@v5
         if: env.TEM_LICENCA != 'true'
         with:
@@ -112,11 +113,12 @@ jobs:
     permissions:
       contents: read
     env:
-      TEM_LICENCA: ${{ secrets.UNITY_LICENSE != '' }}
+      # Licença Personal: basta UNITY_EMAIL e UNITY_PASSWORD (conta sem verificação em duas etapas). UNITY_LICENSE (.ulf) é opcional.
+      TEM_LICENCA: ${{ secrets.UNITY_LICENSE != '' || (secrets.UNITY_EMAIL != '' && secrets.UNITY_PASSWORD != '') }}
     steps:
       - name: Conferir a licença do Unity
         if: env.TEM_LICENCA != 'true'
-        run: echo "::warning::Sem o segredo UNITY_LICENSE o Unity WebGL não é gerado; a web leve de reserva é publicada no lugar."
+        run: echo "::warning::Sem os segredos UNITY_EMAIL e UNITY_PASSWORD o Unity WebGL não é gerado; a web leve de reserva é publicada no lugar."
 
       # Sem action de terceiros aqui além do unity-builder fixado por SHA: este job recebe os segredos do Unity.
       - name: Liberar espaço em disco
@@ -140,7 +142,7 @@ jobs:
 
       - name: Gerar o Unity WebGL
         if: env.TEM_LICENCA == 'true'
-        uses: game-ci/unity-builder@4423ee75828dff56037d1d1cfdac6b68e3a6ba00 # v4.8.2
+        uses: game-ci/unity-builder@0f5bb589bc44895b88a5ce023182e4271420cf54 # v6.0.1
         env:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
@@ -151,6 +153,7 @@ jobs:
           buildName: Spell
           buildMethod: Spell.Ferramentas.Preparar.GerarWebNoCI
           manualExit: true
+          cliVersion: v0.1.86
           versioning: Custom
           version: ${{ env.VERSAO }}
 
@@ -251,14 +254,15 @@ jobs:
     outputs:
       gerou: ${{ steps.separar.outputs.gerou }}
     env:
-      TEM_LICENCA: ${{ secrets.UNITY_LICENSE != '' }}
+      # Licença Personal: basta UNITY_EMAIL e UNITY_PASSWORD (conta sem verificação em duas etapas). UNITY_LICENSE (.ulf) é opcional.
+      TEM_LICENCA: ${{ secrets.UNITY_LICENSE != '' || (secrets.UNITY_EMAIL != '' && secrets.UNITY_PASSWORD != '') }}
       TEM_CHAVE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
     steps:
       - name: Conferir a licença do Unity
         if: env.TEM_LICENCA != 'true'
         run: |
-          echo "::warning::Sem o segredo UNITY_LICENSE o APK não é gerado. Veja o README, seção 'Licença do Unity'."
-          echo "### APK não gerado: falta a licença do Unity (segredo UNITY_LICENSE)" >> "$GITHUB_STEP_SUMMARY"
+          echo "::warning::Sem os segredos UNITY_EMAIL e UNITY_PASSWORD o APK não é gerado. Veja o README, seção 'Licença do Unity'."
+          echo "### APK não gerado: falta a licença do Unity (segredos UNITY_EMAIL e UNITY_PASSWORD)" >> "$GITHUB_STEP_SUMMARY"
 
       # Sem action de terceiros aqui: este job recebe os segredos do Unity e da chave.
       - name: Liberar espaço em disco
@@ -283,7 +287,7 @@ jobs:
 
       - name: Gerar o APK
         if: env.TEM_LICENCA == 'true'
-        uses: game-ci/unity-builder@4423ee75828dff56037d1d1cfdac6b68e3a6ba00 # v4.8.2
+        uses: game-ci/unity-builder@0f5bb589bc44895b88a5ce023182e4271420cf54 # v6.0.1
         env:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
@@ -294,6 +298,7 @@ jobs:
           buildName: Spell
           buildMethod: Spell.Ferramentas.Preparar.GerarNoCI
           manualExit: true
+          cliVersion: v0.1.86
           versioning: Custom
           version: ${{ env.VERSAO }}
           androidVersionCode: ${{ github.run_number }}

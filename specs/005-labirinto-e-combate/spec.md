@@ -183,8 +183,8 @@ Playwright com Chromium num celular emulado (Pixel 7, toque):
 
 ### R10. Testes no Unity
 
-EditMode com as regras do núcleo e PlayMode simples (título → Sala 1). No CI rodam só com o segredo
-`UNITY_LICENSE`; sem ele, o job é pulado com aviso e não trava a web.
+EditMode com as regras do núcleo e PlayMode simples (título → Sala 1). No CI rodam só com a licença do Unity
+(`UNITY_EMAIL` e `UNITY_PASSWORD`); sem ela, o job é pulado com aviso e não trava a web.
 
 ### R11. Validação visual
 

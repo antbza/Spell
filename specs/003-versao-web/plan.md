@@ -11,7 +11,7 @@
   - Testes: `PonteWeb.Publicar(chave, json)` guarda dados em `window.spell`; comandos de `window.spell` chegam ao C#
     por `SendMessage("SpellPonte", "Comando", json)` e viram o evento `PonteWeb.AoComando`.
   - No editor e no Android, tudo vira chamada vazia.
-- CI (`publicar.yml`): com `UNITY_LICENSE`, o job `web-unity` gera o WebGL com `game-ci/unity-builder` (fixado por SHA), roda a fumaça e o e2e
+- CI (`publicar.yml`): com a licença do Unity (`UNITY_EMAIL` e `UNITY_PASSWORD`, ou `UNITY_LICENSE`), o job `web-unity` gera o WebGL com `game-ci/unity-builder` (fixado por SHA), roda a fumaça e o e2e
   em Chrome com celular emulado e envia a pasta para o Pages. Cache próprio da `Library` para WebGL.
   Sem o segredo, o job `web` (web leve) é quem envia ao Pages. Só um dos dois publica em cada execução.
 - Testes: `web/testes/` continua com Playwright; `comum.mjs` passa a esperar o Unity carregar e usa a ponte.

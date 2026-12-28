@@ -11,6 +11,6 @@
 - [x] T9 Unity: as mesmas telas (`JogoLabirinto.cs`), compilando sem erros
 - [x] T10 Validação visual: `toHaveScreenshot` e workflow manual de referências no Ubuntu
 - [x] T11 CI: e2e e visual antes do deploy
-- [ ] T12 Unity: testes EditMode e PlayMode no CI (precisa de asmdef e da licença `UNITY_LICENSE`)
+- [ ] T12 Unity: testes EditMode e PlayMode no CI (precisa de asmdef e da licença do Unity no CI)
 - [ ] T13 Capturas do Unity em 9:16 (precisa do editor com licença ativa)
 - [ ] T14 Arte própria dos outros 21 monstros e os combates 2 a 7

@@ -31,7 +31,7 @@ Como quem desenvolve, quero que os testes de ponta a ponta e a validação visua
 - R6. Ponte de testes: a página expõe `window.spell` (estado do jogo, comandos e conversão de coordenadas), alimentada pelo C#, para os testes e2e.
 - R7. Resolução: a imagem usa a densidade da tela até 2x, para ficar nítida sem pesar em celulares médios.
 - R8. Botão ou link para baixar o APK continua na página.
-- R9. O build WebGL precisa da licença do Unity no CI (segredo `UNITY_LICENSE`). Enquanto ela não existir, o CI publica a web leve antiga como reserva, com aviso; quando o segredo aparecer, passa a publicar o WebGL sozinho.
+- R9. O build WebGL precisa da licença do Unity no CI (segredos `UNITY_EMAIL` e `UNITY_PASSWORD`, ou `UNITY_LICENSE`). Enquanto ela não existir, o CI publica a web leve antiga como reserva, com aviso; quando o segredo aparecer, passa a publicar o WebGL sozinho.
 
 ## Critérios de sucesso
 - C1. Primeira abertura em menos de 15 s num Android médio em 4G; reabertura em menos de 4 s.
