@@ -13,6 +13,8 @@ export default defineConfig({
   timeout: 300000,
   workers: 1,
   reporter: [['list']],
-  expect: { toHaveScreenshot: { maxDiffPixelRatio: 0.02, threshold: 0.2 } },
+  // No runner o WebGL desenha com swiftshader (CPU): cada foto é lenta e a transição de entrada
+  // demora mais; 30 s dão folga para o Playwright conseguir duas fotos iguais seguidas.
+  expect: { timeout: 30000, toHaveScreenshot: { maxDiffPixelRatio: 0.02, threshold: 0.2 } },
   use: { ...devices['Pixel 7'], serviceWorkers: 'block', launchOptions: { executablePath: chrome(), args: argumentos } },
 });
