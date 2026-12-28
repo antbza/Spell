@@ -34,8 +34,12 @@ case "$plataforma" in
     # a chave e as senhas vão em arquivos 0600 dentro do projeto (a pasta é montada no contêiner), escritos
     # só com o builtin printf e com base64 lendo da entrada padrão; o Preparar.GerarNoCI lê esses arquivos.
     if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ]; then
-      assinatura="$(cd "$(dirname "$0")/.." && pwd)/unity/.assinatura-android"
-      trap 'rm -rf "$assinatura"' EXIT
+      projeto="$(cd "$(dirname "$0")/.." && pwd)/unity"
+      assinatura="$projeto/.assinatura-android"
+      # Com a chave, o Unity escreve as senhas no projeto Gradle em Library/Bee/Android, e a Library vai
+      # para o actions/cache (que PRs podem restaurar): o trap apaga essa pasta também. Ela é do root,
+      # criada no contêiner, por isso o sudo quando houver.
+      trap 'rm -rf "$assinatura"; { sudo -n rm -rf "$projeto/Library/Bee/Android" 2>/dev/null || rm -rf "$projeto/Library/Bee/Android"; }' EXIT
       (
         umask 077
         rm -rf "$assinatura" && mkdir "$assinatura"
@@ -45,6 +49,8 @@ case "$plataforma" in
         printf '%s' "${ANDROID_KEYALIAS_PASS:?}" > "$assinatura/senha-do-apelido"
       )
     fi
+    # O cli e o docker não precisam dos segredos: saem do ambiente que eles herdam.
+    unset ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASS ANDROID_KEYALIAS_NAME ANDROID_KEYALIAS_PASS
     ;;
   *) echo "Plataforma desconhecida: $plataforma"; exit 1 ;;
 esac
