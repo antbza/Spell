@@ -268,9 +268,12 @@ jobs:
         with:
           lfs: true
 
-      - name: Cache da pasta Library do Unity
+      # Restaurar e salvar separados: com a chave do Android, o Unity grava as senhas no projeto Gradle
+      # dentro da Library, e o cache pode ser restaurado por PRs. Por isso, build assinado não salva cache.
+      - name: Restaurar a pasta Library do Unity
+        id: cache-library
         if: env.TEM_LICENCA == 'true'
-        uses: actions/cache@v6
+        uses: actions/cache/restore@v6
         with:
           path: unity/Library
           key: Library-Android-${{ hashFiles('unity/Assets/**', 'unity/Packages/**', 'unity/ProjectSettings/**') }}
@@ -287,6 +290,13 @@ jobs:
           ANDROID_KEYALIAS_NAME: ${{ secrets.ANDROID_KEYALIAS_NAME }}
           ANDROID_KEYALIAS_PASS: ${{ secrets.ANDROID_KEYALIAS_PASS }}
         run: scripts/gerar-unity.sh Android
+
+      - name: Salvar a pasta Library do Unity (só build sem a chave)
+        if: env.TEM_LICENCA == 'true' && env.TEM_CHAVE != 'true' && steps.cache-library.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: unity/Library
+          key: Library-Android-${{ hashFiles('unity/Assets/**', 'unity/Packages/**', 'unity/ProjectSettings/**') }}
 
       - name: Separar o APK
         id: separar
