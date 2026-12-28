@@ -9,7 +9,7 @@ namespace Spell.Ferramentas
 {
     /// <summary>Prepara o projeto sozinho na primeira abertura e gera o APK pelo menu.</summary>
     [InitializeOnLoad]
-    public static class Preparar
+    public static partial class Preparar
     {
         const string Cena = "Assets/Cenas/Sala.unity";
         const string Apk = "Builds/Spell.apk";

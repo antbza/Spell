@@ -16,9 +16,12 @@ Cada envio para a branch `main` testa o jogo e publica as duas versões, com o m
 | `.specify/memory/constitution.md` | Regras do projeto (SDD: spec antes do código) |
 | `specs/` | Specs de cada parte do jogo: `spec.md`, `plan.md`, `tasks.md` |
 | `unity/` | Projeto Unity 6000.3 LTS (o jogo completo, APK) |
-| `unity/Assets/Scripts/Core/` | Núcleo: símbolos, nota do desenho e regras. Usado pelo APK e pela web |
+| `unity/Assets/Scripts/Core/` | Núcleo: símbolos, nota do desenho e regras |
+| `unity/Assets/WebGLTemplates/Spell/` | Página da versão web (Unity WebGL), com PWA |
+| `unity/Assets/Scripts/Web/` e `unity/Assets/Plugins/WebGL/` | Ponte com o navegador (`window.spell`, vibração) |
 | `core/` | Projeto .NET do núcleo e seus testes |
-| `web/` | Versão web leve (núcleo em WebAssembly + HTML Canvas) e teste de fumaça |
+| `web/testes/` | Testes da web (fumaça, e2e e validação visual) |
+| `web/Spell.Web/` | Web leve antiga, só como reserva enquanto não há licença do Unity no CI |
 | `.github/workflows/publicar.yml` | CI/CD: specs, testes, web no Pages, APK no Releases |
 
 ## Abrir no Unity
@@ -37,7 +40,7 @@ Cada envio para a branch `main` testa o jogo e publica as duas versões, com o m
    - `UNITY_EMAIL` e `UNITY_PASSWORD`: os da sua conta Unity
 4. Em **Actions**, rode **Publicar** de novo (botão **Run workflow**).
 
-Sem esses segredos, a web continua sendo publicada; só o APK é pulado.
+Sem esses segredos, o APK é pulado e a web publicada é a web leve de reserva. Com eles, a web passa a ser o próprio jogo do Unity (WebGL), igual ao APK.
 
 ## Chave de assinatura do Android
 

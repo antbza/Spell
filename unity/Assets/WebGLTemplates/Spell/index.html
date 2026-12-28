@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0B1620">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>{{{ PRODUCT_NAME }}}</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icone.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icone-192.png">
+<style>
+  html, body { margin: 0; height: 100%; background: #0B1620; overflow: hidden; overscroll-behavior: none; }
+  #unity-canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; background: #0B1620;
+    touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; outline: none; }
+  #carregando { position: fixed; inset: 0; display: grid; place-content: center; gap: 18px; text-align: center;
+    color: #B9CFCC; font: 600 17px system-ui, sans-serif; padding: 24px; }
+  #carregando h1 { margin: 0; color: #F2B35B; font-size: 44px; letter-spacing: 1px; }
+  #barra { width: min(70vw, 320px); height: 8px; border-radius: 4px; background: #163248; overflow: hidden; margin: 0 auto; }
+  #barra > div { width: 0; height: 100%; background: #F2B35B; transition: width .2s; }
+</style>
+</head>
+<body>
+<canvas id="unity-canvas" tabindex="-1"></canvas>
+<div id="carregando"><h1>Spell</h1><div id="barra"><div></div></div><div id="texto">Carregando…</div></div>
+<script>
+  // Spell, versão web: o mesmo jogo do Unity do APK, gerado para WebGL (spec 003).
+  const canvas = document.getElementById('unity-canvas');
+  const carregando = document.getElementById('carregando');
+  const barra = document.querySelector('#barra > div');
+  const texto = document.getElementById('texto');
+
+  // ---------- window.spell: a ponte com o jogo (dados publicados pelo C# e comandos para ele) ----------
+  const s = (window.spell = window.spell || {});
+  s._dados = s._dados || {};
+  s.versao = '{{{ PRODUCT_VERSION }}}';
+  s.motor = 'unity-webgl';
+  let unity = null;
+  s.comando = (c, extra) => {
+    if (!unity) throw new Error('O jogo ainda não carregou.');
+    unity.SendMessage('SpellPonte', 'ReceberComando', JSON.stringify(Object.assign({ c }, extra || {})));
+  };
+  Object.defineProperty(s, 'dados', { get: () => s._dados.dados, configurable: true });
+  s.estado = () => s._dados.estado || null;
+  s.historico = () => (s._dados.historico || []).slice();
+  // Converte um ponto do mundo do jogo (y para cima) em pixels CSS da página.
+  s.paraTela = p => {
+    const c = s._dados.camera; if (!c) return null;
+    const r = canvas.width / canvas.clientWidth || 1;
+    return { x: (c.ox + p.x * c.escala) / r, y: (c.altura - (c.oy + p.y * c.escala)) / r };
+  };
+  s.paraMundo = (px, py) => {
+    const c = s._dados.camera; if (!c) return null;
+    const r = canvas.width / canvas.clientWidth || 1;
+    return { x: (px * r - c.ox) / c.escala, y: (c.altura - py * r - c.oy) / c.escala };
+  };
+  s.irPara = nome => s.comando('irPara', { t: nome });
+  s.tocar = p => s.comando('tocar', p);
+  s.continuar = p => s.comando('continuar', p);
+  s.soltar = () => s.comando('soltar');
+  s.acelerar = k => s.comando('acelerar', { x: k });
+  s.travessia = () => s.comando('travessia');
+  s.lancarMagia = (id, p) => { s.comando('lancarMagia', Object.assign({ t: String(id) }, p || {})); return s._dados.lancamento || null; };
+
+  // ---------- APIs do navegador ----------
+  let pediu = false;
+  canvas.addEventListener('pointerdown', async () => {
+    canvas.focus();
+    if (pediu) return;
+    pediu = true;
+    try {
+      if (!matchMedia('(display-mode: standalone)').matches && document.documentElement.requestFullscreen)
+        await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+      if (screen.orientation && screen.orientation.lock) await screen.orientation.lock('portrait');
+    } catch (e) { }
+    manterTelaAcesa();
+  });
+  let trava = null;
+  async function manterTelaAcesa() {
+    if (trava || !('wakeLock' in navigator)) return;
+    try { trava = await navigator.wakeLock.request('screen'); trava.addEventListener('release', () => trava = null); } catch (e) { }
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && pediu) manterTelaAcesa(); });
+
+  // ---------- Carregar o Unity ----------
+  const config = {
+    dataUrl: 'Build/{{{ DATA_FILENAME }}}',
+    frameworkUrl: 'Build/{{{ FRAMEWORK_FILENAME }}}',
+#if USE_THREADS
+    workerUrl: 'Build/{{{ WORKER_FILENAME }}}',
+#endif
+#if USE_WASM
+    codeUrl: 'Build/{{{ CODE_FILENAME }}}',
+#endif
+#if MEMORY_FILENAME
+    memoryUrl: 'Build/{{{ MEMORY_FILENAME }}}',
+#endif
+#if SYMBOLS_FILENAME
+    symbolsUrl: 'Build/{{{ SYMBOLS_FILENAME }}}',
+#endif
+    streamingAssetsUrl: 'StreamingAssets',
+    companyName: {{{ JSON.stringify(COMPANY_NAME) }}},
+    productName: {{{ JSON.stringify(PRODUCT_NAME) }}},
+    productVersion: {{{ JSON.stringify(PRODUCT_VERSION) }}},
+    // Nítido sem pesar: densidade da tela até 2x.
+    devicePixelRatio: Math.min(window.devicePixelRatio || 1, 2),
+    matchWebGLToCanvasSize: true,
+    showBanner: (msg, tipo) => { if (tipo === 'error') { console.error(msg); texto.textContent = msg; } else console.warn(msg); },
+  };
+
+  const script = document.createElement('script');
+  script.src = 'Build/{{{ LOADER_FILENAME }}}';
+  script.onload = () => {
+    createUnityInstance(canvas, config, p => { barra.style.width = Math.round(p * 100) + '%'; })
+      .then(u => { unity = u; s.unity = u; carregando.remove(); })
+      .catch(e => { texto.textContent = 'Não consegui abrir o jogo neste navegador. ' + e; console.error(e); });
+  };
+  script.onerror = () => { texto.textContent = 'Não consegui baixar o jogo. Confira a internet e abra de novo.'; };
+  document.body.appendChild(script);
+
+  // PWA: reabre com os arquivos guardados.
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>

@@ -1,5 +1,6 @@
 # Publica todas as versões do Spell a cada envio para a main.
 # Ordem: confere as specs (SDD) -> testa o núcleo -> gera a web e o APK em paralelo -> publica.
+# A web publicada é o Unity WebGL (spec 003). Sem a licença do Unity, publica a web leve de reserva.
 # Em pull requests tudo é gerado e testado, mas nada é publicado.
 name: Publicar
 
@@ -42,9 +43,11 @@ jobs:
       - run: dotnet test core/Spell.Core.Tests --logger "console;verbosity=normal"
 
   web:
-    name: Versão web
+    name: Web leve (reserva)
     needs: nucleo
     runs-on: ubuntu-latest
+    env:
+      TEM_LICENCA: ${{ secrets.UNITY_LICENSE != '' }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-dotnet@v6
@@ -92,15 +95,105 @@ jobs:
         with:
           name: fotos-da-web
           path: fotos
+      - name: Avisar que a web publicada é a reserva
+        if: env.TEM_LICENCA != 'true'
+        run: |
+          echo "::warning::Sem UNITY_LICENSE: publicando a web leve de reserva, não o Unity WebGL."
+          echo "### Web publicada: reserva (web leve). Cadastre UNITY_LICENSE para publicar o Unity WebGL." >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-pages-artifact@v5
+        if: env.TEM_LICENCA != 'true'
+        with:
+          path: site
+
+  web-unity:
+    name: Web (Unity WebGL)
+    needs: nucleo
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      TEM_LICENCA: ${{ secrets.UNITY_LICENSE != '' }}
+    steps:
+      - name: Conferir a licença do Unity
+        if: env.TEM_LICENCA != 'true'
+        run: echo "::warning::Sem o segredo UNITY_LICENSE o Unity WebGL não é gerado; a web leve de reserva é publicada no lugar."
+
+      # Sem action de terceiros aqui além do unity-builder fixado por SHA: este job recebe os segredos do Unity.
+      - name: Liberar espaço em disco
+        if: env.TEM_LICENCA == 'true'
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost
+          df -h /
+
+      - uses: actions/checkout@v6
+        if: env.TEM_LICENCA == 'true'
+        with:
+          lfs: true
+
+      - name: Cache da pasta Library do Unity (WebGL)
+        if: env.TEM_LICENCA == 'true'
+        uses: actions/cache@v6
+        with:
+          path: unity/Library
+          key: Library-WebGL-${{ hashFiles('unity/Assets/**', 'unity/Packages/**', 'unity/ProjectSettings/**') }}
+          restore-keys: Library-WebGL-
+
+      - name: Gerar o Unity WebGL
+        if: env.TEM_LICENCA == 'true'
+        uses: game-ci/unity-builder@4423ee75828dff56037d1d1cfdac6b68e3a6ba00 # v4.8.2
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          projectPath: unity
+          targetPlatform: WebGL
+          buildName: Spell
+          buildMethod: Spell.Ferramentas.Preparar.GerarWebNoCI
+          manualExit: true
+          versioning: Custom
+          version: ${{ env.VERSAO }}
+
+      - name: Preparar o site
+        if: env.TEM_LICENCA == 'true'
+        run: |
+          pasta=$(dirname "$(find build -name index.html -path '*WebGL*' | head -1)")
+          test -f "$pasta/index.html" || { echo "::error::O Unity terminou sem gerar a web."; exit 1; }
+          mkdir -p site && sudo cp -r "$pasta"/. site/ && sudo chown -R "$USER" site
+          sed -i "s/__VERSAO__/$VERSAO/" site/sw.js
+          sed -i "s#__APK_URL__#https://github.com/${{ github.repository }}/releases/latest/download/Spell.apk#" site/apk/index.html
+          touch site/.nojekyll
+          du -sh site site/Build/*
+
+      - uses: actions/setup-node@v6
+        if: env.TEM_LICENCA == 'true'
+        with:
+          node-version: 22
+
+      - name: Fumaça do Unity WebGL no Chrome com celular emulado
+        if: env.TEM_LICENCA == 'true'
+        working-directory: web/testes
+        run: |
+          npm ci || npm install
+          node fumaca-unity.mjs ../../site ../../fotos-unity
+
+      - uses: actions/upload-artifact@v6
+        if: env.TEM_LICENCA == 'true' && always()
+        with:
+          name: fotos-da-web-unity
+          path: fotos-unity
+          if-no-files-found: ignore
+
+      - uses: actions/upload-pages-artifact@v5
+        if: env.TEM_LICENCA == 'true'
         with:
           path: site
 
   publicar-web:
     name: Publicar a web (GitHub Pages)
     timeout-minutes: 45
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    needs: web
+    if: ${{ !cancelled() && needs.web.result == 'success' && needs.web-unity.result == 'success' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+    needs: [web, web-unity]
     runs-on: ubuntu-latest
     permissions:
       pages: write

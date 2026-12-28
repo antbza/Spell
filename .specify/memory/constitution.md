@@ -1,6 +1,6 @@
 # Constituição do Spell
 
-Versão 1.0.0 · ratificada em 2026-12-27
+Versão 1.0.1 · ratificada em 2026-12-27 · revisada em 2026-12-28
 
 O Spell é um jogo original para celular em que cada feitiço é lançado desenhando um símbolo completo na tela,
 avaliado por porcentagem de acerto e com tempo limite. Este documento vale acima de qualquer spec, plano ou tarefa.
@@ -18,7 +18,7 @@ elementos de obras existentes, mesmo renomeados.
 
 ### III. Um núcleo, todas as versões
 Regras, símbolos e avaliação do desenho ficam só em `unity/Assets/Scripts/Core`, em C# sem dependência do Unity.
-O APK (Unity) e a versão web (WebAssembly) usam esses mesmos arquivos. É proibido reimplementar regra em outra
+O APK e a versão web são o mesmo projeto Unity (Android e WebGL) e usam esses mesmos arquivos. É proibido reimplementar regra em outra
 linguagem ou duplicar números de balanceamento.
 
 ### IV. Testado antes de publicar

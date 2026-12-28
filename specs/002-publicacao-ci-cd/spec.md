@@ -26,11 +26,11 @@ Como quem testa, quero ver o mesmo número de versão na web e no APK.
 - R3. Web no GitHub Pages; APK em Releases, com link `releases/latest/download/Spell.apk`.
 - R4. Versão `0.1.<número da execução>`, igual nas duas; `versionCode` do Android = número da execução.
 - R5. APK assinado com chave fixa guardada em segredos; sem a chave, sai com chave de depuração e um aviso.
-- R6. Sem a licença do Unity, a web continua sendo publicada e o APK é pulado com aviso.
+- R6. Sem a licença do Unity, o APK é pulado e a web publicada é a web leve de reserva, com aviso; com a licença, a web publicada é o WebGL do Unity (revisado em 2026-12-28, spec 003).
 - R7. Segredos: `UNITY_LICENSE`, `UNITY_EMAIL`, `UNITY_PASSWORD`, `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASS`, `ANDROID_KEYALIAS_NAME`, `ANDROID_KEYALIAS_PASS`.
 
 ## Critérios de sucesso
-- C1. Do envio à web no ar: menos de 10 minutos.
+- C1. Do envio à web no ar: menos de 25 minutos (menos de 15 com cache), com a web em Unity WebGL.
 - C2. Do envio ao APK publicado: menos de 30 minutos (menos de 15 com cache).
 - C3. Um teste quebrado impede qualquer publicação.
 - C4. Custo zero (repositório público, Unity Personal).
