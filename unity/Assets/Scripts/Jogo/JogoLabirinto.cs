@@ -23,7 +23,7 @@ namespace Spell.Jogo
         Sala sala;
         CombateNoCorredor corredor;
         TracoLivre livre;
-        Feitico conquista;
+        Feitico? conquista;
         IList<Feitico> listaTreino = Simbolos.Todos;
         Action aoFimDoTreino;
         Transform cenaT, vivosT;
@@ -534,6 +534,7 @@ namespace Spell.Jogo
         float conta;
         public bool Ativo = true;
         public bool Riscando { get; private set; }
+        public int Pontos { get { return Riscando ? linha.Count : 0; } }
         public Avaliacao Ultima { get; private set; }
 
         public TracoLivre(Transform pai, Func<IList<Feitico>> permitidas, Action<List<Pt>, Avaliacao> aoSoltar)

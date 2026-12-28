@@ -24,16 +24,25 @@ export function servir(pasta) {
 export const chrome = () => [process.env.CHROME, '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium',
   'C:/Program Files/Google/Chrome/Application/chrome.exe'].filter(Boolean).find(fs.existsSync);
 
-/** Abre o jogo num Pixel 7 emulado (412×915, toque). */
+// WebGL 2 sem placa de vídeo (build do Unity): o Chrome usa o SwiftShader. Na web leve não muda nada.
+export const argumentos = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
+
+/** Espera o jogo publicar o estado: na web leve é na hora; no Unity WebGL, depois de carregar. */
+export const esperarJogo = pagina => pagina.waitForFunction(() => window.spell && window.spell.estado && window.spell.estado() && window.spell.dados, null, { timeout: 240000 });
+
+/** Espera dois quadros: o Unity lê o dedo uma vez por quadro. */
+export const quadro = pagina => pagina.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+
+/** Abre o jogo num Pixel 7 emulado (412×915, toque). Serve para a web leve e para o Unity WebGL. */
 export async function abrir(url, opcoes = {}) {
-  const navegador = await chromium.launch({ executablePath: chrome() });
+  const navegador = await chromium.launch({ executablePath: chrome(), args: argumentos });
   const contexto = await navegador.newContext({ ...devices['Pixel 7'], serviceWorkers: 'block', ...opcoes });
   const pagina = await contexto.newPage();
   const erros = [];
   pagina.on('pageerror', e => erros.push(e.message));
   pagina.on('console', m => { if (m.type() === 'error') erros.push(m.text()); });
   await pagina.goto(url);
-  await pagina.waitForFunction(() => window.spell, null, { timeout: 60000 });
+  await esperarJogo(pagina);
   await pagina.evaluate(() => document.fonts.ready);
   const cdp = await contexto.newCDPSession(pagina);
   return { navegador, pagina, erros, cdp };
@@ -52,9 +61,16 @@ export function pontosDoModelo(f, x, y, t, passos = 5) {
 export async function tracar(pagina, cdp, pontos) {
   const tela = await pagina.evaluate(ps => ps.map(p => window.spell.paraTela(p)), pontos);
   const toque = p => [{ x: p.x, y: p.y, id: 1, radiusX: 4, radiusY: 4, force: 1 }];
+  // O Unity lê o dedo uma vez por quadro: lá, cada ponto espera um quadro, senão o traço vira poucos pontos.
+  const unity = await pagina.evaluate(() => window.spell.motor === 'unity-webgl');
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: toque(tela[0]) });
-  for (let i = 1; i < tela.length; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: toque(tela[i]) });
+  if (unity) await quadro(pagina);
+  for (let i = 1; i < tela.length; i++) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: toque(tela[i]) });
+    if (unity) await quadro(pagina);
+  }
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await quadro(pagina);
 }
 
 /** Desenha um traço pelo mesmo caminho do dedo, mas num só passo (para o robô jogar rápido). */

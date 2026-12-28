@@ -1,7 +1,7 @@
 // Cada tela fixa do jogo contra a referência (spec 005, R11). Uso: SITE=<pasta-do-site> npx playwright test
 // O combate fica de fora: os monstros andam o tempo todo. Ele é coberto pelo e2e.mjs e pelas capturas.
 import { test, expect } from '@playwright/test';
-import { servir } from './comum.mjs';
+import { servir, esperarJogo } from './comum.mjs';
 
 let site;
 test.beforeAll(() => { site = servir(process.env.SITE || '../../site'); });
@@ -14,7 +14,7 @@ for (const [n, tela] of telas.entries()) {
     const erros = [];
     page.on('pageerror', e => erros.push(e.message));
     await page.goto(site.url);
-    await page.waitForFunction(() => window.spell, null, { timeout: 60000 });
+    await esperarJogo(page);
     await page.evaluate(() => document.fonts.ready);
     if (tela !== 'titulo') await page.evaluate(t => window.spell.irPara(t), tela);
     await page.waitForTimeout(800);

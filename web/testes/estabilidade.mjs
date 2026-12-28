@@ -1,9 +1,10 @@
 // E2E de estabilidade: a tela não pode mudar sozinha nem recarregar.
-// Celular emulado (Pixel 7, toque de verdade). Uso: node estabilidade.mjs <pasta-do-site | url>
+// Celular emulado (Pixel 7, toque de verdade). Vale para a web leve e para o Unity WebGL. Uso: node estabilidade.mjs <pasta-do-site | url>
 import { chromium, devices } from 'playwright-core';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import { argumentos, esperarJogo } from './comum.mjs';
 
 const alvo = process.argv[2] || 'site';
 let url = alvo, servidor = null;
@@ -24,7 +25,7 @@ if (!/^https?:/.test(alvo)) {
 
 const chrome = [process.env.CHROME, '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium',
   'C:/Program Files/Google/Chrome/Application/chrome.exe'].filter(Boolean).find(fs.existsSync);
-const navegador = await chromium.launch({ executablePath: chrome });
+const navegador = await chromium.launch({ executablePath: chrome, args: argumentos });
 const contexto = await navegador.newContext({ ...devices['Pixel 7'] });
 const pagina = await contexto.newPage();
 const erros = [];
@@ -42,7 +43,7 @@ const paraPixel = async p => pagina.evaluate(q => window.spell.paraTela(q), p);
 
 try {
   await pagina.goto(url);
-  await pagina.waitForFunction(() => window.spell, null, { timeout: 30000 });
+  await esperarJogo(pagina);
   const n0 = navegacoes;
   await pagina.waitForTimeout(5000);
   conferir(await tela() === 'titulo', 'parado 5 s, continua no título');

@@ -177,6 +177,29 @@ jobs:
           npm ci || npm install
           node fumaca-unity.mjs ../../site ../../fotos-unity
 
+      - name: E2E de estabilidade no Unity WebGL (mesmo window.spell da web leve)
+        if: env.TEM_LICENCA == 'true'
+        working-directory: web/testes
+        run: node estabilidade.mjs ../../site
+
+      - name: E2E da travessia no Unity WebGL
+        if: env.TEM_LICENCA == 'true'
+        working-directory: web/testes
+        run: node e2e.mjs ../../site
+
+      - name: Validação visual do Unity WebGL
+        if: env.TEM_LICENCA == 'true'
+        working-directory: web/testes
+        env:
+          SITE: ../../site
+          MOTOR: unity
+        run: |
+          if [ -d referencias-unity/linux ]; then
+            npx playwright test
+          else
+            echo "::warning::Sem referências visuais do Unity WebGL. Gere com o workflow 'Referências visuais' (motor unity)."
+          fi
+
       - uses: actions/upload-artifact@v6
         if: env.TEM_LICENCA == 'true' && always()
         with:

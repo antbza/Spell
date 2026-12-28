@@ -43,6 +43,7 @@
     unity.SendMessage('SpellPonte', 'ReceberComando', JSON.stringify(Object.assign({ c }, extra || {})));
   };
   Object.defineProperty(s, 'dados', { get: () => s._dados.dados, configurable: true });
+  Object.defineProperty(s, 'layout', { get: () => s._dados.layout, configurable: true });
   s.estado = () => s._dados.estado || null;
   s.historico = () => (s._dados.historico || []).slice();
   // Converte um ponto do mundo do jogo (y para cima) em pixels CSS da página.
@@ -62,7 +63,7 @@
   s.soltar = () => s.comando('soltar');
   s.acelerar = k => s.comando('acelerar', { x: k });
   s.travessia = () => s.comando('travessia');
-  s.lancarMagia = (id, p) => { s.comando('lancarMagia', Object.assign({ t: String(id) }, p || {})); return s._dados.lancamento || null; };
+  s.lancarMagia = (id, p) => { s.comando('lancarMagia', { t: String(id), x: Number(p) || 85 }); return s._dados.lancamento || null; };
 
   // ---------- APIs do navegador ----------
   let pediu = false;

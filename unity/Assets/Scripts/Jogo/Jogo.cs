@@ -68,6 +68,7 @@ namespace Spell.Jogo
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = Tema.Fundo;
             sons = new Sons(gameObject);
+            IniciarWeb();
             Titulo();
         }
 
@@ -77,6 +78,7 @@ namespace Spell.Jogo
         {
             if (raiz != null) Destroy(raiz.gameObject);
             raiz = Arte.Grupo(null, "Tela " + t);
+            AnotarTela(NomeDaTela(t));
             tela = t; area = null; livre = null; cenaT = null; aneis.Clear(); botoes.Clear(); depois = null; espera = 0; tremor = 0; relogio = 0;
             recado = Arte.Texto(raiz, "", 0, recadoY, 0.4f, Tema.Texto, 60, Peso.Nunito800);
             recadoTempo = 0;
@@ -120,7 +122,7 @@ namespace Spell.Jogo
         {
             // A tela tem 20 unidades de altura e pelo menos 9 de largura em qualquer celular.
             cam.orthographicSize = Mathf.Max(10f, 4.5f / cam.aspect);
-            float dt = Mathf.Min(Time.deltaTime, 0.1f);
+            float dt = Mathf.Min(Time.deltaTime, 0.1f) * aceleracao;
             relogio += dt;
             if (recadoTempo > 0 && (recadoTempo -= dt) <= 0) recado.text = "";
 
@@ -156,6 +158,7 @@ namespace Spell.Jogo
 
             if (tela == Tela.Puzzle) AnimarPuzzle(dt);
             if (tela == Tela.Combate) AnimarCombate(dt);
+            PublicarEstado();
         }
 
         void Lancou(Lancamento l)
