@@ -53,6 +53,8 @@ try {
   // Toque de verdade em "Treinar símbolos" (como um dedo: touchstart/pointerdown/click).
   const b = await paraPixel(await pagina.evaluate(() => window.spell.layout.treinar));
   await pagina.touchscreen.tap(b.x, b.y);
+  // O Unity lê o toque no quadro seguinte; a web leve, na hora. Espera a troca por até 5 s.
+  await pagina.waitForFunction(() => window.spell.estado().tela !== 'titulo', null, { timeout: 5000 }).catch(() => {});
   await pagina.waitForTimeout(300);
   const depoisDoToque = await tela();
   conferir(depoisDoToque === 'teste', 'o toque em Treinar símbolos abre o treino de símbolos (' + depoisDoToque + ')');
