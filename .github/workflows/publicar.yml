@@ -120,7 +120,7 @@ jobs:
         if: env.TEM_LICENCA != 'true'
         run: echo "::warning::Sem os segredos UNITY_EMAIL e UNITY_PASSWORD o Unity WebGL não é gerado; a web leve de reserva é publicada no lugar."
 
-      # Sem action de terceiros aqui além do unity-builder fixado por SHA: este job recebe os segredos do Unity.
+      # Sem action de terceiros aqui: este job recebe os segredos do Unity. O game-ci/cli tem versão e SHA-256 fixos em scripts/gerar-unity.sh.
       - name: Liberar espaço em disco
         if: env.TEM_LICENCA == 'true'
         run: |
@@ -142,20 +142,11 @@ jobs:
 
       - name: Gerar o Unity WebGL
         if: env.TEM_LICENCA == 'true'
-        uses: game-ci/unity-builder@0f5bb589bc44895b88a5ce023182e4271420cf54 # v6.0.1
         env:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
-        with:
-          projectPath: unity
-          targetPlatform: WebGL
-          buildName: Spell
-          buildMethod: Spell.Ferramentas.Preparar.GerarWebNoCI
-          manualExit: true
-          cliVersion: v0.1.86
-          versioning: Custom
-          version: ${{ env.VERSAO }}
+        run: scripts/gerar-unity.sh WebGL
 
       - name: Preparar o site
         if: env.TEM_LICENCA == 'true'
@@ -287,27 +278,15 @@ jobs:
 
       - name: Gerar o APK
         if: env.TEM_LICENCA == 'true'
-        uses: game-ci/unity-builder@0f5bb589bc44895b88a5ce023182e4271420cf54 # v6.0.1
         env:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
-        with:
-          projectPath: unity
-          targetPlatform: Android
-          buildName: Spell
-          buildMethod: Spell.Ferramentas.Preparar.GerarNoCI
-          manualExit: true
-          cliVersion: v0.1.86
-          versioning: Custom
-          version: ${{ env.VERSAO }}
-          androidVersionCode: ${{ github.run_number }}
-          androidExportType: androidPackage
-          androidKeystoreName: spell.keystore
-          androidKeystoreBase64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          androidKeystorePass: ${{ secrets.ANDROID_KEYSTORE_PASS }}
-          androidKeyaliasName: ${{ secrets.ANDROID_KEYALIAS_NAME }}
-          androidKeyaliasPass: ${{ secrets.ANDROID_KEYALIAS_PASS }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          ANDROID_KEYALIAS_NAME: ${{ secrets.ANDROID_KEYALIAS_NAME }}
+          ANDROID_KEYALIAS_PASS: ${{ secrets.ANDROID_KEYALIAS_PASS }}
+        run: scripts/gerar-unity.sh Android
 
       - name: Separar o APK
         id: separar

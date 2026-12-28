@@ -1,9 +1,17 @@
 # Gera as referências da validação visual no Ubuntu (o mesmo sistema do CI) e as entrega como artefato.
-# Depois de conferir as imagens, guarde-as em web/testes/referencias/linux e envie para a main.
+# Depois de conferir as imagens, guarde-as na pasta indicada no resumo da execução e envie para a main:
+#   motor unity     -> web/testes/referencias-unity/linux  (a web publicada, Unity WebGL)
+#   motor web-leve  -> web/testes/referencias/linux        (a web leve de reserva)
 name: Referências visuais
 
 on:
   workflow_dispatch:
+    inputs:
+      motor:
+        description: Qual web fotografar
+        type: choice
+        options: [unity, web-leve]
+        default: unity
 
 permissions:
   contents: read
@@ -11,30 +19,75 @@ permissions:
 env:
   DOTNET_NOLOGO: true
   DOTNET_CLI_TELEMETRY_OPTOUT: true
+  VERSAO: 0.1.${{ github.run_number }}
 
 jobs:
   referencias:
-    name: Gerar referências (Ubuntu)
+    name: Gerar referências (${{ inputs.motor }}, Ubuntu)
     runs-on: ubuntu-latest
+    env:
+      PASTA: ${{ inputs.motor == 'unity' && 'referencias-unity' || 'referencias' }}
     steps:
+      # Unity WebGL: os mesmos passos do job web-unity do publicar.yml, sem action de terceiros (recebe os segredos).
+      - name: Liberar espaço em disco
+        if: inputs.motor == 'unity'
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost
+          df -h /
+
       - uses: actions/checkout@v6
+        with:
+          lfs: true
+
+      - name: Cache da pasta Library do Unity (WebGL)
+        if: inputs.motor == 'unity'
+        uses: actions/cache/restore@v6
+        with:
+          path: unity/Library
+          key: Library-WebGL-${{ hashFiles('unity/Assets/**', 'unity/Packages/**', 'unity/ProjectSettings/**') }}
+          restore-keys: Library-WebGL-
+
+      - name: Gerar o Unity WebGL
+        if: inputs.motor == 'unity'
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        run: |
+          scripts/gerar-unity.sh WebGL
+          pasta=$(dirname "$(find build -name index.html -path '*WebGL*' | head -1)")
+          test -f "$pasta/index.html" || { echo "::error::O Unity terminou sem gerar a web."; exit 1; }
+          mkdir -p site && sudo cp -r "$pasta"/. site/ && sudo chown -R "$USER" site
+
       - uses: actions/setup-dotnet@v6
+        if: inputs.motor == 'web-leve'
         with:
           dotnet-version: 10.0.x
-      - name: Gerar o site
+
+      - name: Gerar a web leve
+        if: inputs.motor == 'web-leve'
         run: |
           dotnet publish web/Spell.Web -c Release -o publicado
           mkdir -p site
           cp -r publicado/wwwroot/. site/
           find site -name '*.br' -delete
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+
       - name: Fotografar as telas
         working-directory: web/testes
         env:
           SITE: ../../site
+          MOTOR: ${{ inputs.motor == 'unity' && 'unity' || '' }}
         run: |
           npm ci || npm install
           npx playwright test --update-snapshots
+          echo "### Guarde as imagens em web/testes/$PASTA/linux" >> "$GITHUB_STEP_SUMMARY"
+
       - uses: actions/upload-artifact@v6
         with:
-          name: referencias-linux
-          path: web/testes/referencias/linux
+          name: ${{ env.PASTA }}-linux
+          path: web/testes/${{ env.PASTA }}/linux
+          if-no-files-found: error

@@ -7,7 +7,7 @@ acerto e com tempo limite.
 - **APK mais novo (Android):** https://github.com/antbza/Spell/releases/latest/download/Spell.apk
 
 Cada envio para a branch `main` testa o jogo e publica as duas versões, com o mesmo número de versão
-(veja a aba **Actions**).
+(veja a aba **Actions**). As duas saem do mesmo projeto Unity: o APK para Android e a web em Unity WebGL.
 
 ## Como o projeto está organizado
 
@@ -21,7 +21,8 @@ Cada envio para a branch `main` testa o jogo e publica as duas versões, com o m
 | `unity/Assets/Scripts/Web/` e `unity/Assets/Plugins/WebGL/` | Ponte com o navegador (`window.spell`, vibração) |
 | `core/` | Projeto .NET do núcleo e seus testes |
 | `web/testes/` | Testes da web (fumaça, e2e e validação visual) |
-| `web/Spell.Web/` | Web leve antiga, só como reserva enquanto não há licença do Unity no CI |
+| `web/Spell.Web/` | Web leve antiga, só como reserva: o CI publica ela se a licença do Unity sumir dos segredos |
+| `scripts/gerar-unity.sh` | Gera o APK ou o WebGL no CI pelo game-ci/cli, com versão e SHA-256 fixos |
 | `.github/workflows/publicar.yml` | CI/CD: specs, testes, web no Pages, APK no Releases |
 
 ## Abrir no Unity
@@ -54,15 +55,21 @@ fora do GitHub: sem ela, não dá para atualizar o jogo publicado.
 
 ## Rodar a web no computador
 
+No Unity, menu **Spell > Gerar versão web**. O site sai em `unity/Builds/Web`:
+
 ```bash
-dotnet publish web/Spell.Web -c Release -o publicado
-npx http-server publicado/wwwroot   # ou qualquer servidor de arquivos
+npx http-server unity/Builds/Web   # ou qualquer servidor de arquivos
 ```
+
+## Referências da validação visual
+
+Rode o workflow **Referências visuais** em **Actions** (motor `unity` para a web publicada), confira as imagens do
+artefato e guarde-as em `web/testes/referencias-unity/linux`. Sem essa pasta, a validação visual do WebGL só dá aviso.
 
 ## Testes
 
 ```bash
 bash scripts/conferir-specs.sh        # estrutura do SDD
 dotnet test core/Spell.Core.Tests     # regras e nota do desenho
-cd web/testes && npm install && node fumaca.mjs ../../publicado/wwwroot
+cd web/testes && npm install && node fumaca-unity.mjs ../../unity/Builds/Web
 ```
